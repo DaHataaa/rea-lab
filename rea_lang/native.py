@@ -19,6 +19,15 @@ ROOT = Path(__file__).resolve().parent.parent
 _MAX_NATIVE_VALUE = (1 << 31) - 1
 
 
+class _ReaGuards(ctypes.Structure):
+    _fields_ = [
+        ("off", ctypes.POINTER(ctypes.c_uint32)),
+        ("w", ctypes.POINTER(ctypes.c_int64)),
+        ("rhs", ctypes.POINTER(ctypes.c_int64)),
+        ("total", ctypes.c_uint32),
+    ]
+
+
 class _ReaBFSResult(ctypes.Structure):
     _fields_ = [
         ("count", ctypes.c_uint64),
@@ -58,6 +67,7 @@ def _load() -> ctypes.CDLL | None:
                 ctypes.POINTER(ctypes.c_uint64),
                 ctypes.POINTER(ctypes.c_uint64),
                 ctypes.POINTER(ctypes.c_uint64),
+                ctypes.POINTER(_ReaGuards),
                 ctypes.POINTER(ctypes.c_uint64),
                 ctypes.c_uint64,
             ]
@@ -71,6 +81,7 @@ def _load() -> ctypes.CDLL | None:
                 ctypes.POINTER(ctypes.c_uint64),
                 ctypes.POINTER(ctypes.c_uint64),
                 ctypes.POINTER(ctypes.c_uint64),
+                ctypes.POINTER(_ReaGuards),
                 ctypes.POINTER(ctypes.c_uint32),
                 ctypes.c_uint32,
                 ctypes.POINTER(ctypes.c_uint64),
@@ -82,6 +93,7 @@ def _load() -> ctypes.CDLL | None:
                 ctypes.POINTER(ctypes.c_uint64),
                 ctypes.POINTER(ctypes.c_uint64),
                 ctypes.POINTER(ctypes.c_uint64),
+                ctypes.POINTER(_ReaGuards),
                 ctypes.POINTER(ctypes.c_uint64),
                 ctypes.c_uint64,
             ]
@@ -92,7 +104,7 @@ def _load() -> ctypes.CDLL | None:
             info = lib.rea_core_info()
             # Require the exact ABI version: a stale DLL with the old signature
             # must not be loaded (Python fallback is used instead).
-            if not info or b"rea-core 0.4" not in info:
+            if not info or b"rea-core 0.5" not in info:
                 continue
             return lib
         except Exception:
@@ -120,8 +132,32 @@ def _u64_array(values) -> ctypes.Array:
     return (ctypes.c_uint64 * len(values))(*values)
 
 
-def _has_guards(net: Network) -> bool:
-    return any(bool(r.guards) for r in net.reactions)
+def _u32_array(values) -> ctypes.Array:
+    return (ctypes.c_uint32 * len(values))(*values)
+
+
+def _i64_array(values) -> ctypes.Array:
+    return (ctypes.c_int64 * len(values))(*values)
+
+
+def _make_guards(net: Network):
+    """Build ReaGuards ctypes structure + keepalive arrays; None if no guards."""
+    total = sum(len(r.guards) for r in net.reactions)
+    if total == 0:
+        return None, []
+    off = [0]
+    w: list[int] = []
+    rhs: list[int] = []
+    for rxn in net.reactions:
+        for weights, bound in rxn.guards:
+            w.extend(int(v) for v in weights)
+            rhs.append(int(bound))
+        off.append(len(rhs))
+    off_arr = (ctypes.c_uint32 * len(off))(*off)
+    w_arr = (ctypes.c_int64 * len(w))(*w)
+    rhs_arr = (ctypes.c_int64 * len(rhs))(*rhs)
+    g = _ReaGuards(off_arr, w_arr, rhs_arr, total)
+    return g, [off_arr, w_arr, rhs_arr]
 
 
 def _net_arrays(net: Network):
@@ -154,18 +190,18 @@ def bfs_raw(
         return None
     if int(cap) < 1:
         raise ValueError("--cap must be >= 1")
-    if _has_guards(net):
-        return None  # general linear guards are handled by the Python engine
     arr = _net_arrays(net)
     if arr is None:
         return None
     if stop_at is not None:
         if len(stop_at) != net.n or any(v < 0 or v > _MAX_NATIVE_VALUE for v in stop_at):
             return None
-    n, m, init, react, prod, blocked = arr
+    n, m, init, react, prod, limit = arr
     stop = _u64_array(stop_at) if stop_at is not None else None
+    guards_obj, _keep = _make_guards(net)
+    guards_ptr = ctypes.byref(guards_obj) if guards_obj is not None else None
     try:
-        ptr = _LIB.rea_bfs(n, m, init, react, prod, blocked, stop, int(cap))
+        ptr = _LIB.rea_bfs(n, m, init, react, prod, limit, guards_ptr, stop, int(cap))
     except Exception:
         return None
     if not ptr:
@@ -199,16 +235,18 @@ def bfs_raw(
 
 def run_trace(net: Network, trace: list[int]) -> tuple[int, ...] | None:
     """Execute a reaction trace natively; None on disabled reaction/unavailable."""
-    if _LIB is None or _has_guards(net):
+    if _LIB is None:
         return None
     arr = _net_arrays(net)
     if arr is None:
         return None
-    n, m, init, react, prod, blocked = arr
+    n, m, init, react, prod, limit = arr
     tr = (ctypes.c_uint32 * len(trace))(*[int(r) for r in trace]) if trace else (ctypes.c_uint32 * 0)()
     out = (ctypes.c_uint64 * n)()
+    guards_obj, _keep = _make_guards(net)
+    guards_ptr = ctypes.byref(guards_obj) if guards_obj is not None else None
     try:
-        ok = _LIB.rea_run_trace(n, m, init, react, prod, blocked, tr, len(trace), out)
+        ok = _LIB.rea_run_trace(n, m, init, react, prod, limit, guards_ptr, tr, len(trace), out)
     except Exception:
         return None
     if not ok:
@@ -218,19 +256,21 @@ def run_trace(net: Network, trace: list[int]) -> tuple[int, ...] | None:
 
 def check_closed(net: Network, states: list[tuple[int, ...]]) -> bool | None:
     """Native closed-set check; None if unavailable/unsuitable."""
-    if _LIB is None or _has_guards(net):
+    if _LIB is None:
         return None
     arr = _net_arrays(net)
     if arr is None:
         return None
-    n, m, _init, react, prod, blocked = arr
+    n, m, _init, react, prod, limit = arr
     if not states:
         return True
     if any(v < 0 or v > _MAX_NATIVE_VALUE for st in states for v in st):
         return None
     flat = _u64_array([int(v) for st in states for v in st])
+    guards_obj, _keep = _make_guards(net)
+    guards_ptr = ctypes.byref(guards_obj) if guards_obj is not None else None
     try:
-        return bool(_LIB.rea_check_closed(n, m, react, prod, blocked, flat, len(states)))
+        return bool(_LIB.rea_check_closed(n, m, react, prod, limit, guards_ptr, flat, len(states)))
     except Exception:
         return None
 
@@ -248,7 +288,7 @@ def core_selftest() -> bool:
         nlim = _u64_array([0, 0, 0])
         tr = (ctypes.c_uint32 * 1)(0)
         out = (ctypes.c_uint64 * 3)()
-        ok = _LIB.rea_run_trace(n, m, init, react, prod, nlim, tr, 1, out)
+        ok = _LIB.rea_run_trace(n, m, init, react, prod, nlim, None, tr, 1, out)
         if not ok or list(out) != [1, 1, 5]:
             return False
         # disabled: x = [0], react = [1]
@@ -256,7 +296,7 @@ def core_selftest() -> bool:
         react2 = _u64_array([1])
         prod2 = _u64_array([1])
         lim2 = _u64_array([0])
-        if _LIB.rea_run_trace(1, 1, init2, react2, prod2, lim2, tr, 1, None) != 0:
+        if _LIB.rea_run_trace(1, 1, init2, react2, prod2, lim2, None, tr, 1, None) != 0:
             return False
         # threshold: x[1] < 2 is required; x[1] = 2 blocks, x[1] = 1 enables
         init3 = _u64_array([1, 2])
@@ -264,12 +304,29 @@ def core_selftest() -> bool:
         prod3 = _u64_array([0, 1])
         lim3 = _u64_array([0, 2])
         out3 = (ctypes.c_uint64 * 2)()
-        if _LIB.rea_run_trace(2, 1, init3, react3, prod3, lim3, tr, 1, out3) != 0:
+        if _LIB.rea_run_trace(2, 1, init3, react3, prod3, lim3, None, tr, 1, out3) != 0:
             return False
         init4 = _u64_array([1, 1])
-        if _LIB.rea_run_trace(2, 1, init4, react3, prod3, lim3, tr, 1, out3) != 1:
+        if _LIB.rea_run_trace(2, 1, init4, react3, prod3, lim3, None, tr, 1, out3) != 1:
             return False
         if list(out3) != [0, 2]:
+            return False
+        # general guard: A + B <= 1 with reaction A -> B
+        goff = _u32_array([0, 1])
+        gw = _i64_array([1, 1])
+        grhs = _i64_array([1])
+        gg = _ReaGuards(goff, gw, grhs, 1)
+        greact = _u64_array([1, 0])
+        gprod = _u64_array([0, 1])
+        glim = _u64_array([0, 0])
+        outg = (ctypes.c_uint64 * 2)()
+        gin1 = _u64_array([1, 0])
+        if _LIB.rea_run_trace(2, 1, gin1, greact, gprod, glim, ctypes.byref(gg), tr, 1, outg) != 1:
+            return False
+        if list(outg) != [0, 1]:
+            return False
+        gin2 = _u64_array([1, 1])
+        if _LIB.rea_run_trace(2, 1, gin2, greact, gprod, glim, ctypes.byref(gg), tr, 1, outg) != 0:
             return False
         return True
     except Exception:

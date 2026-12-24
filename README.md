@@ -18,9 +18,9 @@
   неизбежная достижимость, бесконечные пространства состояний) → **39 Lean-модулей**;
 - **499 утверждений** (`check ...`) всех **22 видов**, **987 сгенерированных теорем**
   (с учётом вспомогательных), **0 `sorryAx`** (см. `scripts/check_axioms.py`);
-- **нативное ядро** `rea-core 0.4`: BFS на 176 851 состоянии — **5.15 с** (Python) против
-  **0.356 с** (C + ассемблер + ctypes), ускорение **≈14.5x**; результаты побитово совпадают
-  с Python;
+- **нативное ядро** `rea-core 0.5` (пороговые `unless` + общие линейные `when`-guards):
+  BFS на 176 851 состоянии — **5.15 с** (Python) против **0.36 с** (C + ассемблер + ctypes),
+  ускорение **≈14x**; результаты побитово совпадают с Python;
 - **язык, Python-компилятор и C-ядро не входят в доверенную базу доказательств**: для
   утверждённых теорем достаточно доверять ядру Lean, формулировкам в `Rea/Semantics.lean`,
   железу/ОС и стандартным аксиомам Lean.
@@ -115,7 +115,7 @@ check explore states
 |---|---|
 | `network Имя` | имя сети = имя Lean-модуля `Rea.Generated.Имя`; первая строка файла |
 | `species A, B, C` | виды в фиксированном порядке (он же порядок чисел в состояниях) |
-| `init A = 2, B = 0` | начальные концентрации сценария; не указанные виды равны 0. Несколько строк `init` задают несколько сценариев: для каждого генерируется отдельный Lean-модуль `<Name>_s1`, `<Name>_s2`, … с одними и теми же утверждениями |
+| `init A = 2, B = 0` | начальные концентрации сценария; не указанные виды равны 0. Несколько строк `init` задают несколько сценариев: для каждого генерируется отдельный Lean-модуль `<Name>_s1`, `<Name>_s2`, … с одними и теми же утверждениями. Конечный параметрический sweep: `init A = k, B = 0 for k in 1..5` разворачивается в сценарии для каждого `k` |
 | `reaction [имя] [rate = r]: [k] A + [m] B -> ... [unless ...] [when ...]` | реакция; `unless C` — идёт при `C = 0`; `unless C >= k` — при `C < k`; `unless C > k` — при `C <= k`; `when L <= R, ...` — общие линейные guard-условия (конъюнкция сравнений над линейными комбинациями видов: `when A + B <= 3`); `rate` используется симулятором `sim` |
 | `check invariant имя: выражение = const` | линейный P-инвариант (целые коэффициенты, возможны минусы) |
 | `check bound имя: выражение` | граница из неотрицательного инварианта: если вес вида ≥ 1, его концентрация ≤ значения инварианта в начале |
@@ -254,7 +254,7 @@ python scripts/build_native.py --gcc PATH\gcc.exe
 176 851 достижимое состояние):
 
 ```
-native core: rea-core 0.4 (C99 BFS/hash table + threshold guards + x86-64 GAS assembly rea_enabled_fire)
+native core: rea-core 0.5 (C99 BFS/hash table + limit/when guards + x86-64 GAS assembly rea_enabled_fire)
 reachable states: 176851 (exhausted=True)
 python BFS: 5.154 s
 native BFS: 0.356 s (includes Python ctypes conversion)
@@ -413,8 +413,8 @@ rea-lab/
 ├── ci/ci.yml.example               GitHub Actions workflow (скопировать в .github/workflows/ci.yml)
 ├── LICENSE, pyproject.toml         MIT, Python-пакет rea-lab
 └── tests/
-    ├── test_rea_lang.py            44 теста: парсер, формулы, пороги, when-guards, rates, multi-init сценарии, certify JSON, inevitable, auto-ранжирование, leads-to, reversible, exact, can-fire, dead-reaction, граничные случаи, символический always, cycle, корпус, Lean
-    └── test_native.py              6 тестов кросс-валидации C-ядра против Python
+    ├── test_rea_lang.py            45 тестов: парсер, формулы, пороги, when-guards, rates, multi-init сценарии, init-sweep, certify JSON, inevitable, auto-ранжирование, leads-to, reversible, exact, can-fire, dead-reaction, граничные случаи, символический always, cycle, корпус, Lean
+    └── test_native.py              6 тестов кросс-валидации C-ядра против Python (включая guards)
 ```
 
 ---
@@ -457,8 +457,7 @@ rea-lab/
   рано или поздно посещают `P`» выражается через `inevitable`.
 - `when` поддерживает конъюнкцию линейных сравнений (`when A + B <= 3, B >= 1`); дизъюнкции
   и `!=` внутри `when` не поддержаны (для формул состояний в `always`/`reachable-if` они есть).
-  Сети с `when` пока идут через Python-движок BFS (C-ядро для них отключается автоматически);
-  `unless`-пороги по-прежнему ускоряются C-ядром.
+  `when`-guards проверяются нативным ядром `rea-core 0.5` (наравне с порогами `unless`).
 - `inevitable` требует полного конечного перебора; ранжирование задаётся линейно или
   `auto` (табличное вне цели); формула проверяется на всех достижимых тупиках.
 - `deadlock-free` — «в каждом достижимом состоянии есть включённая реакция»; `converge`
@@ -474,8 +473,10 @@ rea-lab/
   `and`, `or`, `not`, `true`, `false`, `unless`, `when` зарезервированы.
 - `certify` экспортирует JSON-формат `rea-cert/1` (сеть, сценарии, сертификаты с Lean-текстом);
   независимый чекер этого формата появится в Заходе 3.
-- Параметрические семейства (`family(n)`, доказательства для всех `n`) пока не реализованы;
-  несколько `init`-сценариев уже поддержаны (отдельный Lean-модуль на сценарий).
+- Конечные параметрические sweep-сценарии (`init ... for k in a..b`) и несколько `init`
+  поддержаны (отдельный Lean-модуль на сценарий). Полноценные параметрические семейства
+  (`family(n)`, индукционные доказательства для всех `n`) пока не реализованы — это движок
+  Захода 2.
 - Используются стандартные аксиомы Lean (`propext`, `Classical.choice`, `Quot.sound`);
   `sorryAx` отсутствует.
 
@@ -543,7 +544,7 @@ python scripts/bench_native.py --total 100
 -> reachable states: 176851, python 5.154 s, native 0.356 s, speedup 14.5x, identical True
 
 python -m unittest discover -s tests
--> Ran 50 tests ... OK (skipped=1: интеграционный тест включается REA_LEAN_TESTS=1)
+-> Ran 51 tests ... OK (skipped=1: интеграционный тест включается REA_LEAN_TESTS=1)
 ```
 
 Чтобы добавить свою сеть: создайте `examples/my.rea`, запустите `discover`, перенесите

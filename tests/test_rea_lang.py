@@ -249,6 +249,28 @@ class ParserTests(unittest.TestCase):
         self.assertEqual(len(doc2["modules"]), 1)
         self.assertEqual(doc2["modules"][0]["init"], [1, 0])
 
+    def test_init_parametric_sweep(self) -> None:
+        from rea_lang.lean_emit import emit_all_lean
+
+        net = parse_text(
+            """
+            network Sweep
+            species A, B
+            init A = k, B = 0 for k in 1..3
+            reaction r: A -> B
+            check always a_le_three: A <= 3
+            check acyclic terminates
+            check converge done: auto -> A = 0
+            """
+        )
+        self.assertEqual(net.scenarios, [[1, 0], [2, 0], [3, 0]])
+        ems = emit_all_lean(net)
+        self.assertEqual([e.network.name for e in ems], ["Sweep_s1", "Sweep_s2", "Sweep_s3"])
+        for em in ems:
+            self.assertIn("theorem converge_done", em.code)
+        with self.assertRaises(ReaError):
+            parse_text("network T\nspecies A\ninit A = k for k in 3..1\nreaction A -> A\n")
+
     def test_multi_init_scenarios(self) -> None:
         from rea_lang.lean_emit import emit_all_lean
 

@@ -9,6 +9,16 @@
 #  define REA_API
 #endif
 
+/* Optional general linear guards: reaction r needs
+   sum_i w[k*n+i] * x[i] <= rhs[k] for every k in [off[r], off[r+1]).
+   `off` has m+1 entries; `w` is row-major total*n; `rhs` has total entries. */
+typedef struct {
+  const uint32_t *off;
+  const int64_t *w;
+  const int64_t *rhs;
+  uint32_t total;
+} ReaGuards;
+
 /* Result of breadth-first exploration of a CRN state graph. */
 typedef struct {
   uint64_t count;        /* number of states                       */
@@ -26,6 +36,7 @@ typedef struct {
    `limit` is an optional m*n array of inhibitor thresholds: if
    limit[r*n+s] = k > 0, reaction r is enabled only while x[s] < k
    (k = 1 means the species must be absent; k = 0 means no restriction).
+   `guards` may be NULL (no general linear guards).
    `stop_at` may be NULL.  If the reachable set is larger than `cap`,
    exploration stops with exhausted = 0. Matching order with the Python
    reference implementation: FIFO by discovery, reactions in index order. */
@@ -34,6 +45,7 @@ REA_API ReaBFSResult *rea_bfs(uint32_t n, uint32_t m,
                               const uint64_t *react,
                               const uint64_t *prod,
                               const uint64_t *limit,
+                              const ReaGuards *guards,
                               const uint64_t *stop_at,
                               uint64_t cap);
 
@@ -46,6 +58,7 @@ REA_API int rea_run_trace(uint32_t n, uint32_t m,
                           const uint64_t *react,
                           const uint64_t *prod,
                           const uint64_t *limit,
+                          const ReaGuards *guards,
                           const uint32_t *trace, uint32_t tlen,
                           uint64_t *out);
 
@@ -55,6 +68,7 @@ REA_API int rea_check_closed(uint32_t n, uint32_t m,
                              const uint64_t *react,
                              const uint64_t *prod,
                              const uint64_t *limit,
+                             const ReaGuards *guards,
                              const uint64_t *states,
                              uint64_t count);
 

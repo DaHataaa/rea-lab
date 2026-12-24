@@ -135,6 +135,23 @@ static inline int is_blocked(const uint64_t *limit_row,
   return 0;
 }
 
+/* Returns 1 iff every linear guard of reaction r holds in state x. */
+static inline int guards_ok(const ReaGuards *g, uint32_t r,
+                            const uint64_t *x, uint32_t n) {
+  if (!g || !g->off) return 1;
+  uint32_t a = g->off[r];
+  uint32_t b = g->off[r + 1];
+  for (uint32_t k = a; k < b; k++) {
+    const int64_t *w = g->w + (uint64_t)k * n;
+    __int128 sum = 0;
+    for (uint32_t i = 0; i < n; i++) {
+      sum += (__int128)w[i] * (__int128)x[i];
+    }
+    if (sum > (__int128)g->rhs[k]) return 0;
+  }
+  return 1;
+}
+
 /* ---------------------------------------------------------------------- BFS */
 
 static void bfs_fail(ReaBFSResult *res) {
@@ -156,6 +173,7 @@ REA_API ReaBFSResult *rea_bfs(uint32_t n, uint32_t m,
                               const uint64_t *react,
                               const uint64_t *prod,
                               const uint64_t *limit,
+                              const ReaGuards *guards,
                               const uint64_t *stop_at,
                               uint64_t cap) {
   ReaBFSResult *res = (ReaBFSResult *)calloc(1, sizeof(ReaBFSResult));
@@ -221,6 +239,7 @@ REA_API ReaBFSResult *rea_bfs(uint32_t n, uint32_t m,
       const uint64_t *rr = react + (uint64_t)r * (uint64_t)n;
       const uint64_t *pp = prod + (uint64_t)r * (uint64_t)n;
       const uint64_t *bb = limit ? limit + (uint64_t)r * (uint64_t)n : NULL;
+      if (!guards_ok(guards, r, x, n)) continue;
       if (is_blocked(bb, x, n)) continue;
       if (!rea_enabled_fire(x, rr, pp, n, y)) continue;
 
@@ -303,6 +322,7 @@ REA_API int rea_run_trace(uint32_t n, uint32_t m,
                           const uint64_t *react,
                           const uint64_t *prod,
                           const uint64_t *limit,
+                          const ReaGuards *guards,
                           const uint32_t *trace, uint32_t tlen,
                           uint64_t *out) {
   if (n == 0) return 0;
@@ -316,6 +336,7 @@ REA_API int rea_run_trace(uint32_t n, uint32_t m,
     uint32_t r = trace[i];
     if (r >= m) { ok = 0; break; }
     const uint64_t *bb = limit ? limit + (uint64_t)r * n : NULL;
+    if (!guards_ok(guards, r, cur, n)) { ok = 0; break; }
     if (is_blocked(bb, cur, n)) { ok = 0; break; }
     if (!rea_enabled_fire(cur, react + (uint64_t)r * n, prod + (uint64_t)r * n, n, nxt)) {
       ok = 0;
@@ -335,6 +356,7 @@ REA_API int rea_check_closed(uint32_t n, uint32_t m,
                              const uint64_t *react,
                              const uint64_t *prod,
                              const uint64_t *limit,
+                             const ReaGuards *guards,
                              const uint64_t *states,
                              uint64_t count) {
   if (n == 0) return 0;
@@ -351,6 +373,7 @@ REA_API int rea_check_closed(uint32_t n, uint32_t m,
     const uint64_t *x = states + i * (uint64_t)n;
     for (uint32_t r = 0; r < m; r++) {
       const uint64_t *bb = limit ? limit + (uint64_t)r * n : NULL;
+      if (!guards_ok(guards, r, x, n)) continue;
       if (is_blocked(bb, x, n)) continue;
       if (!rea_enabled_fire(x, react + (uint64_t)r * n, prod + (uint64_t)r * n, n, y))
         continue;
@@ -363,5 +386,5 @@ REA_API int rea_check_closed(uint32_t n, uint32_t m,
 }
 
 REA_API const char *rea_core_info(void) {
-  return "rea-core 0.4 (C99 BFS/hash table + threshold guards + x86-64 GAS assembly rea_enabled_fire)";
+  return "rea-core 0.5 (C99 BFS/hash table + limit/when guards + x86-64 GAS assembly rea_enabled_fire)";
 }

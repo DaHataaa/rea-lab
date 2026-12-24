@@ -750,11 +750,33 @@ class _Parser:
         self.claims.append(Claim(kind=kind, name=name, line=lineno, payload=data))
 
     # ------------------------------------------------------------------- main
-    def parse(self) -> Network:
+    def _expanded_lines(self) -> list[tuple[int, str]]:
+        """Strip comments and expand `init ... for k in a..b` sweeps into scenarios."""
+        out: list[tuple[int, str]] = []
         for lineno, raw in enumerate(self.lines, start=1):
             content = raw.split("#", 1)[0].strip()
             if not content:
                 continue
+            m = re.fullmatch(
+                rf"init\s+(.+?)\s+for\s+({IDENT})\s+in\s+(\d+)\s*\.\.\s*(\d+)",
+                content,
+            )
+            if m:
+                body, var, lo_s, hi_s = m.group(1).strip(), m.group(2), m.group(3), m.group(4)
+                lo, hi = int(lo_s), int(hi_s)
+                if hi < lo:
+                    raise self.err(lineno, f"пустой диапазон {lo}..{hi} в init ... for")
+                if hi - lo > 1000:
+                    raise self.err(lineno, "диапазон init ... for слишком большой (максимум 1001 сценарий)")
+                for value in range(lo, hi + 1):
+                    expanded = re.sub(rf"\b{re.escape(var)}\b", str(value), body)
+                    out.append((lineno, f"init {expanded}"))
+            else:
+                out.append((lineno, content))
+        return out
+
+    def parse(self) -> Network:
+        for lineno, content in self._expanded_lines():
             if content.startswith("network"):
                 self.statement_network(content, lineno)
                 continue
