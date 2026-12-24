@@ -23,6 +23,9 @@ def N : CRN 2 2 where
   limit := fun r => match r with
     | 0 => st [0, 0]
     | 1 => st [0, 0]
+  guards := fun r => match r with
+    | 0 => []
+    | 1 => []
 
 def x0 : State 2 := st [2, 0]
 

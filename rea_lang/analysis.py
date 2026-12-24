@@ -29,6 +29,10 @@ def enabled(net: Network, r: int, x: State) -> bool:
         for i, lim in enumerate(rxn.limits):
             if lim and i < len(x) and x[i] >= lim:
                 return False
+    if rxn.guards:
+        for w, rhs in rxn.guards:
+            if sum(a * b for a, b in zip(w, x)) > rhs:
+                return False
     return True
 
 
@@ -161,7 +165,10 @@ def _net_bfs_key(net: Network) -> tuple:
         net.n,
         net.m,
         tuple(net.init),
-        tuple((tuple(r.react), tuple(r.prod), tuple(r.limits)) for r in net.reactions),
+        tuple(
+            (tuple(r.react), tuple(r.prod), tuple(r.limits), tuple(r.guards))
+            for r in net.reactions
+        ),
     )
 
 
@@ -556,6 +563,8 @@ def simulate(net: Network, steps: int = 20, seed: int | None = None) -> list[tup
             prop = 1
             ok = True
             if rxn.limits and any(lim and x[i] >= lim for i, lim in enumerate(rxn.limits)):
+                continue
+            if rxn.guards and any(sum(a * b for a, b in zip(w, x)) > rhs for w, rhs in rxn.guards):
                 continue
             for i in range(net.n):
                 a = rxn.react[i]

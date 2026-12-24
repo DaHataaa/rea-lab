@@ -26,6 +26,7 @@ import Rea.Generated.CorpusRev02
 import Rea.Generated.CorpusRev03
 import Rea.Generated.CorpusRev04
 import Rea.Generated.CorpusRev05
+import Rea.Generated.Guarded
 import Rea.Generated.Inhibit
 import Rea.Generated.Mutex
 import Rea.Generated.NandGate

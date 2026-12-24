@@ -118,6 +118,13 @@ def _emit_prefix(net: Network) -> list[str]:
     lines.append("  limit := fun r => match r with")
     for r, rxn in enumerate(net.reactions):
         lines.append(f"    | {r} => {_st(limits_of(rxn, net.n))}")
+    lines.append("  guards := fun r => match r with")
+    for r, rxn in enumerate(net.reactions):
+        if rxn.guards:
+            items = ", ".join(f"({_coef(w)}, {rhs})" for w, rhs in rxn.guards)
+            lines.append(f"    | {r} => [{items}]")
+        else:
+            lines.append(f"    | {r} => []")
     lines.append("")
     lines.append(f"def x0 : State {net.n} := {_st(net.init)}")
     lines.append("")

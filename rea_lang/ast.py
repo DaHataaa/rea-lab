@@ -17,6 +17,7 @@ class Reaction:
     prod: tuple[int, ...]
     line: int = 0
     limits: tuple[int, ...] = ()
+    guards: tuple[tuple[tuple[int, ...], int], ...] = ()
     rate: float = 1.0
 
     def pretty(self, species: list[str]) -> str:
@@ -29,6 +30,20 @@ class Reaction:
                     parts.append(f"{k} {name}")
             return " + ".join(parts) if parts else "0"
 
+        def lin(w: tuple[int, ...]) -> str:
+            parts: list[str] = []
+            for name, k in zip(species, w):
+                if k == 0:
+                    continue
+                sign = "+" if k > 0 else "-"
+                mag = abs(k)
+                term = name if mag == 1 else f"{mag} {name}"
+                if not parts:
+                    parts.append(term if k > 0 else f"-{term}")
+                else:
+                    parts.append(f" {sign} {term}")
+            return "".join(parts) if parts else "0"
+
         head = self.name + (f" [rate = {self.rate:g}]" if self.rate != 1.0 else "")
         text = f"{head}: {side(self.react)} -> {side(self.prod)}"
         if self.limits and any(self.limits):
@@ -39,6 +54,8 @@ class Reaction:
                 elif k > 1:
                     items.append(f"{s} >= {k}")
             text += " unless " + ", ".join(items)
+        if self.guards:
+            text += " when " + ", ".join(f"{lin(w)} <= {rhs}" for w, rhs in self.guards)
         return text
 
 

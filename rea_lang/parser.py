@@ -58,12 +58,13 @@ CLAIM_KINDS = (
     "explore",
 )
 
-_RESERVED_SPECIES = {"and", "or", "not", "true", "false", "unless"}
+_RESERVED_SPECIES = {"and", "or", "not", "true", "false", "unless", "when"}
 _FORMULA_TOKEN_RE = re.compile(
     r"\s*(?:(<=|>=|!=|=>|[()<>=])|([A-Za-z_][A-Za-z0-9_]*)|(\d+)|([+\-*]))"
 )
 _FORMULA_KEYWORDS = {"and", "or", "not", "true", "false"}
 _FORMULA_CMP_OPS = {"<=", ">=", "<", ">", "=", "!="}
+_INEQ_RE = re.compile(r"(<=|>=|!=|=|<|>)")
 
 
 class _Parser:
@@ -484,6 +485,45 @@ class _Parser:
             self.init_assigned.add(name)
             self.init[self.species_id(name, lineno)] = value
 
+    def parse_when_guards(self, text: str, lineno: int, what: str) -> list[tuple[tuple[int, ...], int]]:
+        """Parse `when` clauses: comma-separated linear comparisons, all must hold.
+
+        Each comparison is normalized to `weights · x <= rhs` over integers.
+        `!=` is not supported in conjunctive guards.
+        """
+        guards: list[tuple[tuple[int, ...], int]] = []
+        items = [p.strip() for p in text.split(",")]
+        if not items or any(not p for p in items):
+            raise self.err(lineno, f"пустой список условий в {what}")
+        for item in items:
+            m = _INEQ_RE.search(item)
+            if not m:
+                raise self.err(
+                    lineno,
+                    f"в {what} ожидается сравнение (<=, >=, <, >, =), получено '{item}'",
+                )
+            op = m.group(1)
+            if op == "!=":
+                raise self.err(lineno, f"оператор '!=' не поддержан в {what}")
+            left_s = item[: m.start()].strip()
+            right_s = item[m.end() :].strip()
+            if not left_s or not right_s:
+                raise self.err(lineno, f"в {what} нужны выражения с обеих сторон сравнения")
+            wl, cl = self.parse_affine(left_s, lineno, what)
+            wr, cr = self.parse_affine(right_s, lineno, what)
+            if op in ("<=", "<"):
+                w = tuple(a - b for a, b in zip(wl, wr))
+                rhs = cr - cl - (1 if op == "<" else 0)
+                guards.append((w, rhs))
+            elif op in (">=", ">"):
+                w = tuple(b - a for a, b in zip(wl, wr))
+                rhs = cl - cr - (1 if op == ">" else 0)
+                guards.append((w, rhs))
+            else:  # equality: two inequalities
+                guards.append((tuple(a - b for a, b in zip(wl, wr)), cr - cl))
+                guards.append((tuple(b - a for a, b in zip(wl, wr)), cl - cr))
+        return guards
+
     def statement_reaction(self, content: str, lineno: int) -> None:
         if not re.match(r"^reaction\b", content):
             raise self.err(lineno, "ожидается 'reaction [имя:] 2 A + B -> C'")
@@ -512,18 +552,22 @@ class _Parser:
         if rate <= 0:
             raise self.err(lineno, "rate реакции должен быть положительным числом")
         limits = [0] * len(self.species)
-        parts = re.split(r"\bunless\b", rest)
-        if len(parts) > 2:
-            raise self.err(lineno, "'unless' можно указать в реакции только один раз")
+        guards: list[tuple[tuple[int, ...], int]] = []
+        parts = re.split(r"\b(unless|when)\b", rest)
         core = parts[0]
-        if len(parts) == 2:
-            unless_part = parts[1].strip()
-            if not unless_part:
-                raise self.err(
-                    lineno,
-                    "после 'unless' нужен список условий, например 'unless C' или 'unless C >= 2'",
-                )
-            limits = self.parse_limits(unless_part, lineno, "unless")
+        seen_kw: set[str] = set()
+        for idx in range(1, len(parts), 2):
+            kw = parts[idx]
+            body = parts[idx + 1].strip()
+            if kw in seen_kw:
+                raise self.err(lineno, f"'{kw}' можно указать в реакции только один раз")
+            seen_kw.add(kw)
+            if not body:
+                raise self.err(lineno, f"после '{kw}' нужен список условий")
+            if kw == "unless":
+                limits = self.parse_limits(body, lineno, "unless")
+            else:
+                guards = self.parse_when_guards(body, lineno, "when")
         if core.count("->") != 1:
             raise self.err(lineno, "в реакции должен быть ровно один '->'")
         lhs, rhs = core.split("->")
@@ -542,7 +586,15 @@ class _Parser:
             name = f"r{k}"
         self.reaction_names.add(name)
         self.reactions.append(
-            Reaction(name, tuple(react), tuple(prod), lineno, limits=tuple(limits), rate=rate)
+            Reaction(
+                name,
+                tuple(react),
+                tuple(prod),
+                lineno,
+                limits=tuple(limits),
+                guards=tuple(guards),
+                rate=rate,
+            )
         )
 
     def statement_check(self, content: str, lineno: int) -> None:

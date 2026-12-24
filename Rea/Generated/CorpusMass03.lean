@@ -26,6 +26,10 @@ def N : CRN 3 3 where
     | 0 => st [0, 0, 0]
     | 1 => st [0, 0, 0]
     | 2 => st [0, 0, 0]
+  guards := fun r => match r with
+    | 0 => []
+    | 1 => []
+    | 2 => []
 
 def x0 : State 3 := st [3, 0, 0]
 

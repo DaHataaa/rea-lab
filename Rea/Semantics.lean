@@ -183,16 +183,26 @@ def coef {n : Nat} (l : List Int) : Fin n → Int :=
 def mask {n : Nat} (l : List Bool) : Fin n → Bool :=
   fun i => l.getD i.val false
 
+/-- A linear guard `weights · x ≤ rhs` over the integers. -/
+abbrev Guard (n : Nat) := (Fin n → Int) × Int
+
+/-- Guard evaluation on a state. -/
+def guardHolds {n : Nat} (x : State n) (g : Guard n) : Prop :=
+  sumFin n (fun s => g.1 s * (x s : Int)) ≤ g.2
+
 /-- A CRN with `n` species and `m` reactions.
 
 `react`/`prod` are stoichiometric vectors.  `limit r s = k` with `k > 0` is
 an inhibitor threshold: reaction `r` may fire only when `x s < k`
 (in particular `k = 1` means "species `s` must be absent").  `limit r s = 0`
-means no restriction.  Networks without guards use the default all-zero table. -/
+means no restriction.  `guards r` is a conjunction of general linear
+inequalities over species concentrations (the `when ...` clauses).
+Networks without guards use the default empty lists / zero tables. -/
 structure CRN (n m : Nat) where
   react : Fin m → Fin n → Nat
   prod : Fin m → Fin n → Nat
   limit : Fin m → Fin n → Nat := fun _ _ => 0
+  guards : Fin m → List (Guard n) := fun _ => []
 
 namespace CRN
 
@@ -200,14 +210,15 @@ variable {n m : Nat} (N : CRN n m)
 
 /-! ## Transition semantics -/
 
-/-- Reaction `r` is enabled in state `x` iff every reactant is available and
+/-- Reaction `r` is enabled in state `x` iff every reactant is available,
 every inhibitor threshold is respected (`limit = 0` means no restriction,
-`limit = k > 0` requires `x s < k`). -/
+`limit = k > 0` requires `x s < k`), and every general linear guard holds. -/
 def enabled (x : State n) (r : Fin m) : Prop :=
-  ∀ s, N.react r s ≤ x s ∧ (N.limit r s = 0 ∨ x s < N.limit r s)
+  (∀ s, N.react r s ≤ x s ∧ (N.limit r s = 0 ∨ x s < N.limit r s)) ∧
+  (∀ g ∈ N.guards r, guardHolds x g)
 
 instance (x : State n) (r : Fin m) : Decidable (N.enabled x r) := by
-  unfold enabled; infer_instance
+  unfold enabled guardHolds; infer_instance
 
 /-- Result of firing reaction `r` in state `x`. -/
 def fire (x : State n) (r : Fin m) : State n :=
@@ -253,7 +264,7 @@ theorem lin_fire (y : Fin n → Int) {x : State n} {r : Fin m} (hen : N.enabled 
   rw [← sumFin_add_int]
   apply sumFin_congr
   intro s
-  have hs : N.react r s ≤ x s := (hen s).1
+  have hs : N.react r s ≤ x s := (hen.1 s).1
   simp only [CRN.fire, CRN.delta]
   rw [Int.natCast_add, Int.natCast_sub hs]
   rw [Int.mul_add, Int.mul_sub, Int.mul_sub]
@@ -339,7 +350,7 @@ theorem empty_siphon_step (Z : Fin n → Bool) (hZ : N.IsSiphon Z)
   obtain ⟨r, hen, rfl⟩ := hstep
   by_cases hp : 0 < N.prod r s0
   · obtain ⟨s', hs'Z, hs'react⟩ := hZ r s0 hs0 hp
-    have hle : N.react r s' ≤ x s' := (hen s').1
+    have hle : N.react r s' ≤ x s' := (hen.1 s').1
     rw [hx s' hs'Z] at hle
     omega
   · have hprod : N.prod r s0 = 0 := by omega
@@ -373,7 +384,7 @@ theorem marked_trap_step (Z : Fin n → Bool) (hZ : N.IsTrap Z)
   by_cases hcons : 0 < N.react r s0
   · obtain ⟨s', hs'Z, hs'prod⟩ := hZ r s0 hs0Z hcons
     refine ⟨s', hs'Z, ?_⟩
-    have hle : N.react r s' ≤ x s' := (hen s').1
+    have hle : N.react r s' ≤ x s' := (hen.1 s').1
     simp only [CRN.fire]
     omega
   · refine ⟨s0, hs0Z, ?_⟩

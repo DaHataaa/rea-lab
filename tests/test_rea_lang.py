@@ -120,6 +120,10 @@ class ParserTests(unittest.TestCase):
             "unknown reaction": "network T\nspecies A, B\ninit A = 1\nreaction r1: A -> B\ncheck can-fire: r2\n",
             "bad reaction name": "network T\nspecies A, B\ninit A = 1\nreaction r1: A -> B\ncheck dead-reaction: 123\n",
             "bad leads-to syntax": "network T\nspecies A, B\ninit A = 1\nreaction A -> B\ncheck leads-to: A = 1\n",
+            "bad when": "network T\nspecies A, B\ninit A = 1\nreaction A -> B when A + B\n",
+            "when neq": "network T\nspecies A, B\ninit A = 1\nreaction A -> B when A != B\n",
+            "double when": "network T\nspecies A, B\ninit A = 1\nreaction A -> B when A <= 1 when B <= 1\n",
+            "empty when": "network T\nspecies A, B\ninit A = 1\nreaction A -> B when\n",
         }
         for label, text in cases.items():
             with self.subTest(label=label):
@@ -226,6 +230,32 @@ class ParserTests(unittest.TestCase):
         self.assertTrue(enabled(net, 1, (3, 2, 1)))
         self.assertFalse(enabled(net, 1, (3, 3, 1)))
         self.assertFalse(enabled(net, 1, (3, 2, 2)))
+
+    def test_when_guards(self) -> None:
+        from rea_lang.analysis import enabled
+
+        net = parse_text(
+            """
+            network G
+            species A, B
+            init A = 2, B = 0
+            reaction grow: A -> 2 B when A + B <= 3
+            reaction stop: A -> B when B >= 2, A + B > 3
+            """
+        )
+        self.assertEqual(net.reactions[0].guards, (((1, 1), 3),))
+        # B >= 2 -> -B <= -2; A + B > 3 -> -(A+B) <= -4
+        self.assertEqual(net.reactions[1].guards, (((0, -1), -2), ((-1, -1), -4)))
+        self.assertTrue(enabled(net, 0, (2, 0)))
+        self.assertTrue(enabled(net, 0, (1, 2)))
+        self.assertFalse(enabled(net, 0, (0, 4)))
+        self.assertFalse(enabled(net, 1, (0, 4)))
+        self.assertTrue(enabled(net, 1, (1, 3)))
+        g = parse_file(str(ROOT / "examples" / "guard.rea"))
+        em = emit_lean(g)
+        self.assertIn("guards := fun r => match r with", em.code)
+        self.assertIn("when", (ROOT / "examples" / "guard.rea").read_text(encoding="utf-8"))
+        self.assertIn("theorem exact_states_exact", em.code)
 
     def test_rates_parse(self) -> None:
         net = parse_text(

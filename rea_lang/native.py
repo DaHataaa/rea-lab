@@ -120,6 +120,10 @@ def _u64_array(values) -> ctypes.Array:
     return (ctypes.c_uint64 * len(values))(*values)
 
 
+def _has_guards(net: Network) -> bool:
+    return any(bool(r.guards) for r in net.reactions)
+
+
 def _net_arrays(net: Network):
     n, m = net.n, net.m
     react_flat = [int(c) for rxn in net.reactions for c in rxn.react]
@@ -150,6 +154,8 @@ def bfs_raw(
         return None
     if int(cap) < 1:
         raise ValueError("--cap must be >= 1")
+    if _has_guards(net):
+        return None  # general linear guards are handled by the Python engine
     arr = _net_arrays(net)
     if arr is None:
         return None
@@ -193,7 +199,7 @@ def bfs_raw(
 
 def run_trace(net: Network, trace: list[int]) -> tuple[int, ...] | None:
     """Execute a reaction trace natively; None on disabled reaction/unavailable."""
-    if _LIB is None:
+    if _LIB is None or _has_guards(net):
         return None
     arr = _net_arrays(net)
     if arr is None:
@@ -212,7 +218,7 @@ def run_trace(net: Network, trace: list[int]) -> tuple[int, ...] | None:
 
 def check_closed(net: Network, states: list[tuple[int, ...]]) -> bool | None:
     """Native closed-set check; None if unavailable/unsuitable."""
-    if _LIB is None:
+    if _LIB is None or _has_guards(net):
         return None
     arr = _net_arrays(net)
     if arr is None:

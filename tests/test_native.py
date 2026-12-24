@@ -55,12 +55,19 @@ class NativeCoreTests(unittest.TestCase):
         self.assertEqual(nat.exhausted, py.exhausted)
         self.assertEqual(nat.found, py.found)
         # native run_trace agrees with Python trace execution
+        guarded = any(r.guards for r in net.reactions)
         if nat.found and stop_at is not None:
             tr = trace_to(nat, stop_at)
             self.assertEqual(_apply_trace(net, tr), stop_at)
-            self.assertEqual(native.run_trace(net, tr), stop_at)
+            if guarded:
+                self.assertIsNone(native.run_trace(net, tr))  # native core falls back
+            else:
+                self.assertEqual(native.run_trace(net, tr), stop_at)
         if nat.exhausted and len(nat.states) <= 300:
-            self.assertTrue(native.check_closed(net, nat.states))
+            if guarded:
+                self.assertIsNone(native.check_closed(net, nat.states))
+            else:
+                self.assertTrue(native.check_closed(net, nat.states))
 
     def test_examples_match_python(self) -> None:
         for f in sorted((ROOT / "examples").glob("*.rea")):

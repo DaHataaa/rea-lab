@@ -1,0 +1,24 @@
+# Общее линейное guard-условие: реакция grow идёт, только пока A + B <= 3.
+#   grow: A -> 2 B when A + B <= 3
+# Старт A = 2, B = 0.  Сумма A+B растёт на 1 за шаг: 2 -> 3 -> 4,
+# после чего guard блокирует реакцию; единственный тупик (A=0, B=4).
+# Демонстрирует `when` с линейной комбинацией видов (не выражается через unless).
+
+network Guarded
+
+species A, B
+init A = 2, B = 0
+
+reaction grow: A -> 2 B when A + B <= 3
+
+check ranking steps: 3 A + B
+check acyclic terminates
+check always sum_le_four: A + B <= 4
+check always b_le_four: B <= 4
+check reachable-if reached: A = 0 and B = 4
+check can-fire fire_grow: grow
+check unreachable-if over: A + B >= 5
+check unique-deadlock finish: 0, 4
+check converge final: 3 A + B -> 0, 4
+check exact states_exact
+check explore states
