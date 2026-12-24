@@ -316,6 +316,85 @@ def _emit_always(net: Network, claim: Claim, cap: int) -> Certificate:
     )
 
 
+def _emit_ef(net: Network, claim: Claim, cap: int) -> Certificate:
+    formula = claim.payload["formula"]
+    txt = format_formula(net, formula)
+    res = bfs(net, cap=cap)
+    if not res.exhausted:
+        raise ReaError(
+            f"множество достижимых состояний превысило предел {cap}; "
+            f"для check ef нужен полный перебор",
+            line=claim.line,
+            path=net.source_path,
+        )
+    states = res.states
+    entries: list[tuple[tuple[int, ...], list[int]]] = []
+    for s in states:
+        if eval_formula(formula, s):
+            entries.append((s, []))
+            continue
+        sub = Network(net.name, net.species, list(s), net.reactions, [])
+        subres = bfs(sub, cap=cap)
+        target = None
+        for y in subres.states:
+            if eval_formula(formula, y):
+                target = y
+                break
+        if target is None:
+            if subres.exhausted:
+                raise ReaError(
+                    f"из достижимого состояния {net.format_state(s)} недостижимо условие '{txt}'",
+                    line=claim.line,
+                    path=net.source_path,
+                )
+            raise ReaError(
+                f"для состояния {net.format_state(s)} свидетель '{txt}' не найден за {cap} состояний",
+                line=claim.line,
+                path=net.source_path,
+            )
+        entries.append((s, trace_to(subres, target)))
+    tname = f"table_{claim.name}"
+    cname = f"C_{claim.name}"
+    rows = ",\n".join(f"    ({_st(s)}, {_format_trace(net, tr)})" for s, tr in entries)
+    table_def = "[\n" + rows + "\n  ]" if rows else "[]"
+    q_y = _formula_lean(net, formula, "y")
+    fml_f = q_y
+    lines = [
+        f"/-- Таблица свидетелей EF: из каждого состояния C — трасса к {txt}. -/",
+        f"def {tname} : List (State {net.n} × List (Fin {net.m})) :=",
+        "  " + table_def,
+        "",
+        f"def {cname} : List (State {net.n}) := {tname}.map Prod.fst",
+        "",
+        f"theorem closed_{claim.name} : N.Closed {cname} := by decide",
+        "",
+        f"theorem {tname}_ok :",
+        f"    ∀ p, p ∈ {tname} →",
+        f"      (match N.runTrace p.1 (lookupTrace {tname} p.1) with",
+        f"       | some y => decide ({q_y})",
+        f"       | none => false) = true := by decide",
+        "",
+        f"/-- EF: из каждого достижимого состояния существует путь в состояние, где {txt}. -/",
+        f"theorem ef_{claim.name} (x : State {net.n}) (hx : N.Reachable x0 x) :",
+        f"    ∃ y : State {net.n}, N.Reachable x y ∧ {fml_f} := by",
+        f"  have hxC : x ∈ {cname} := N.mem_of_reachable_of_closed {cname} closed_{claim.name} (by decide) hx",
+        f"  have hp : ∃ tr, (x, tr) ∈ {tname} := exists_pair_of_mem_map_fst {tname} hxC",
+        "  obtain ⟨tr, hmem⟩ := hp",
+        f"  have hh := {tname}_ok (x, tr) hmem",
+        f"  cases hrun : N.runTrace x (lookupTrace {tname} x) with",
+        "  | none => simp [hrun] at hh",
+        "  | some y =>",
+        "      exact ⟨y, N.runTrace_sound _ hrun, of_decide_eq_true (by simpa [hrun] using hh)⟩",
+    ]
+    return Certificate(
+        claim,
+        f"ef_{claim.name}",
+        f"из каждого достижимого состояния достижимо условие {txt} "
+        f"(замкнутое множество из {len(states)} состояний)",
+        "\n".join(lines),
+    )
+
+
 def _emit_reachable_if(net: Network, claim: Claim, cap: int) -> Certificate:
     formula = claim.payload["formula"]
     res = bfs(net, cap=cap)
@@ -1428,6 +1507,8 @@ def emit_lean(net: Network, cap: int = 20000, source_display: str | None = None)
             cert = _emit_bound(net, claim)
         elif k == "always":
             cert = _emit_always(net, claim, cap)
+        elif k == "ef":
+            cert = _emit_ef(net, claim, cap)
         elif k == "reachable-if":
             cert = _emit_reachable_if(net, claim, cap)
         elif k == "unreachable-if":

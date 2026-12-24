@@ -110,4 +110,34 @@ theorem unique_deadlock_finish (x : State 3) (hx : N.Reachable x0 x)
     (hd : ¬ ∃ r : Fin 2, N.enabled x r) : x = st [0, 2, 0] :=
   N.deadlock_unique_of_closed C_finish closed_finish (by decide) unique_finish hx hd
 
+/-- Таблица свидетелей EF: из каждого состояния C — трасса к B = 2. -/
+def table_reach_full : List (State 3 × List (Fin 2)) :=
+  [
+    (st [2, 0, 0], [0, 0]),
+    (st [1, 1, 0], [0]),
+    (st [0, 2, 0], [])
+  ]
+
+def C_reach_full : List (State 3) := table_reach_full.map Prod.fst
+
+theorem closed_reach_full : N.Closed C_reach_full := by decide
+
+theorem table_reach_full_ok :
+    ∀ p, p ∈ table_reach_full →
+      (match N.runTrace p.1 (lookupTrace table_reach_full p.1) with
+       | some y => decide ((N.lin (coef [0, 1, 0]) y = (N.lin (coef [0, 0, 0]) y + (2))))
+       | none => false) = true := by decide
+
+/-- EF: из каждого достижимого состояния существует путь в состояние, где B = 2. -/
+theorem ef_reach_full (x : State 3) (hx : N.Reachable x0 x) :
+    ∃ y : State 3, N.Reachable x y ∧ (N.lin (coef [0, 1, 0]) y = (N.lin (coef [0, 0, 0]) y + (2))) := by
+  have hxC : x ∈ C_reach_full := N.mem_of_reachable_of_closed C_reach_full closed_reach_full (by decide) hx
+  have hp : ∃ tr, (x, tr) ∈ table_reach_full := exists_pair_of_mem_map_fst table_reach_full hxC
+  obtain ⟨tr, hmem⟩ := hp
+  have hh := table_reach_full_ok (x, tr) hmem
+  cases hrun : N.runTrace x (lookupTrace table_reach_full x) with
+  | none => simp [hrun] at hh
+  | some y =>
+      exact ⟨y, N.runTrace_sound _ hrun, of_decide_eq_true (by simpa [hrun] using hh)⟩
+
 end Rea.Generated.Siphon

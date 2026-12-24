@@ -49,6 +49,7 @@ CLAIM_KINDS = (
     "leads-to",
     "bound",
     "always",
+    "ef",
     "reachable-if",
     "unreachable-if",
     "reachable",
@@ -646,6 +647,7 @@ class _Parser:
             "leads-to",
             "bound",
             "always",
+            "ef",
             "reachable-if",
             "unreachable-if",
             "reachable",
@@ -742,7 +744,7 @@ class _Parser:
             if any(w < 0 for w in weights):
                 raise self.err(lineno, "веса границы должны быть неотрицательными")
             data = {"weights": tuple(weights)}
-        elif kind in ("always", "reachable-if", "unreachable-if"):
+        elif kind in ("always", "ef", "reachable-if", "unreachable-if"):
             assert payload is not None
             data = {"formula": self.parse_formula(payload, lineno, f"check {kind}")}
         elif kind in ("reachable", "unreachable", "unique-deadlock"):

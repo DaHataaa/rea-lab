@@ -154,6 +154,35 @@ theorem reversible_back_home (x : State 2) (hx : N.Reachable x0 x) :
   have hp : ∃ tr, (x, tr) ∈ table_back_home := exists_pair_of_mem_map_fst table_back_home hxC
   exact N.reaches_of_mem_table table_back_home x0 table_back_home_ok hp
 
+/-- Таблица свидетелей EF: из каждого состояния C — трасса к B = 1. -/
+def table_reach_b : List (State 2 × List (Fin 2)) :=
+  [
+    (st [1, 0], [0]),
+    (st [0, 1], [])
+  ]
+
+def C_reach_b : List (State 2) := table_reach_b.map Prod.fst
+
+theorem closed_reach_b : N.Closed C_reach_b := by decide
+
+theorem table_reach_b_ok :
+    ∀ p, p ∈ table_reach_b →
+      (match N.runTrace p.1 (lookupTrace table_reach_b p.1) with
+       | some y => decide ((N.lin (coef [0, 1]) y = (N.lin (coef [0, 0]) y + (1))))
+       | none => false) = true := by decide
+
+/-- EF: из каждого достижимого состояния существует путь в состояние, где B = 1. -/
+theorem ef_reach_b (x : State 2) (hx : N.Reachable x0 x) :
+    ∃ y : State 2, N.Reachable x y ∧ (N.lin (coef [0, 1]) y = (N.lin (coef [0, 0]) y + (1))) := by
+  have hxC : x ∈ C_reach_b := N.mem_of_reachable_of_closed C_reach_b closed_reach_b (by decide) hx
+  have hp : ∃ tr, (x, tr) ∈ table_reach_b := exists_pair_of_mem_map_fst table_reach_b hxC
+  obtain ⟨tr, hmem⟩ := hp
+  have hh := table_reach_b_ok (x, tr) hmem
+  cases hrun : N.runTrace x (lookupTrace table_reach_b x) with
+  | none => simp [hrun] at hh
+  | some y =>
+      exact ⟨y, N.runTrace_sound _ hrun, of_decide_eq_true (by simpa [hrun] using hh)⟩
+
 /-- Замкнутое множество: псевдоним C_states = C_c1 (2 состояний). -/
 def C_states : List (State 2) := C_c1
 

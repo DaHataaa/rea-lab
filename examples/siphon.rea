@@ -19,3 +19,4 @@ check can-fire fire_r1: r1
 check dead-reaction dead_r2: r2
 check unreachable contaminated: 1, 0, 1
 check unique-deadlock finish: 0, 2, 0
+check ef reach_full: B = 2

@@ -17,4 +17,5 @@ check cycle endless
 check inevitable visit_b: A -> B = 1
 check leads-to from_b_to_a: B = 1 -> A = 1
 check reversible back_home
+check ef reach_b: B = 1
 check explore states

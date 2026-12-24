@@ -705,6 +705,19 @@ class EmitTests(unittest.TestCase):
         with self.assertRaises(ReaError):
             emit_lean(bad)
 
+    def test_ef(self) -> None:
+        sw = parse_file(str(ROOT / "examples" / "switch.rea"))
+        em = emit_lean(sw)
+        self.assertIn("theorem ef_reach_b", em.code)
+        self.assertIn("def table_reach_b", em.code)
+        bad = parse_text(
+            "network B\nspecies A, B\ninit A = 1, B = 0\n"
+            "reaction r: A -> B\ncheck ef nope: A = 2\n"
+        )
+        with self.assertRaises(ReaError) as ctx:
+            emit_lean(bad)
+        self.assertIn("недостижимо", ctx.exception.message)
+
     def test_cycle(self) -> None:
         net = parse_file(str(ROOT / "examples" / "switch.rea"))
         em = emit_lean(net)

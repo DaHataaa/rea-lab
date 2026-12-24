@@ -172,8 +172,8 @@ def claim_summary(net: Network, claim: Claim) -> str:
         return f"converge {claim.name}: {rk} -> {goal}"
     if k == "bound":
         return f"bound {claim.name}: " + net.format_linear(claim.payload["weights"])
-    if k == "always":
-        return f"always {claim.name}: {format_formula(net, claim.payload['formula'])}"
+    if k in ("always", "ef"):
+        return f"{k} {claim.name}: {format_formula(net, claim.payload['formula'])}"
     if k in ("reachable-if", "unreachable-if"):
         return f"{k} {claim.name}: {format_formula(net, claim.payload['formula'])}"
     if k in ("reachable", "unreachable", "unique-deadlock"):
