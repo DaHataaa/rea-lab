@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use rea_engine::{ParseResult, StateSpaceResult};
 use rea_lean_bridge::{AxiomAuditResult, CheckCertResult, VerifyResult};
-use rea_updater::{DownloadResult, UpdateInfo};
+use rea_updater::{DownloadResult, InstallNowResult, UpdateInfo};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -143,6 +143,93 @@ fn launch_update_installer(path: String) -> Result<String, String> {
 }
 
 #[tauri::command]
+fn install_update_now(url: String, file_name: String) -> Result<InstallNowResult, String> {
+    rea_updater::install_update_now(&url, &file_name)
+}
+
+#[tauri::command]
+fn quit_app(app: tauri::AppHandle) {
+    app.exit(0);
+}
+
+fn valid_model_name(name: &str) -> bool {
+    let mut chars = name.chars();
+    match chars.next() {
+        Some(c) if c.is_ascii_alphabetic() || c == '_' => {}
+        _ => return false,
+    }
+    chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+fn model_template(name: &str, template: &str) -> String {
+    match template {
+        "switch" => format!(
+            "# Модель-переключатель, созданная в Rea Studio\n\
+             network {name}\n\n\
+             species A, B\n\
+             init A = 1, B = 0\n\n\
+             reaction toB: A -> B\n\
+             reaction toA: B -> A\n\n\
+             check invariant total: A + B = 1\n\
+             check deadlock-free\n\
+             check cycle endless\n\
+             check reachable other: 0, 1\n\
+             check explore states\n"
+        ),
+        "threshold" => format!(
+            "# Пороговый ингибитор, созданная в Rea Studio\n\
+             network {name}\n\n\
+             species A, B, C\n\
+             init A = 3, B = 0, C = 0\n\n\
+             reaction r: A -> B + C unless C >= 2\n\n\
+             check ranking steps: 3 A + B + C\n\
+             check acyclic\n\
+             check always c_le_two: C <= 2\n\
+             check converge finish: auto -> 1, 2, 2\n\
+             check explore states\n"
+        ),
+        "inhibitor" => format!(
+            "# Ингибирование unless, созданная в Rea Studio\n\
+             network {name}\n\n\
+             species A, B, I\n\
+             init A = 2, B = 0, I = 0\n\n\
+             reaction go: A -> B unless I\n\
+             reaction makeI: A -> I\n\n\
+             check invariant total: A + B + I = 2\n\
+             check ranking progress: A\n\
+             check reachable-if b_possible: B >= 1\n\
+             check explore states\n"
+        ),
+        _ => format!(
+            "# Новая модель Rea Studio\n\
+             network {name}\n\n\
+             species A, B\n\
+             init A = 1, B = 0\n\n\
+             reaction r1: A -> B\n\n\
+             check explore states\n"
+        ),
+    }
+}
+
+#[tauri::command]
+fn create_model(name: String, template: String) -> Result<String, String> {
+    let name = name.trim();
+    if !valid_model_name(name) {
+        return Err("Имя модели: латиница/цифры/_ и не может начинаться с цифры".to_string());
+    }
+    let root = root();
+    let dir = root.join("solutions");
+    fs::create_dir_all(&dir).map_err(|e| format!("не удалось создать {}: {e}", dir.display()))?;
+    let path = dir.join(format!("{name}.rea"));
+    if path.exists() {
+        return Err(format!("Файл solutions/{name}.rea уже существует"));
+    }
+    fs::write(&path, model_template(name, &template))
+        .map_err(|e| format!("не удалось записать {}: {e}", path.display()))?;
+    Ok(format!("solutions/{name}.rea"))
+}
+
+#[tauri::command]
 async fn explore_state_space(
     source: String,
     cap: Option<usize>,
@@ -263,6 +350,24 @@ mod tests {
     }
 
     #[test]
+    fn create_model_rejects_bad_names_without_writing() {
+        assert!(create_model("../escape".into(), "blank".into()).is_err());
+        assert!(create_model("1Bad".into(), "blank".into()).is_err());
+        assert!(valid_model_name("MyModel_2"));
+        assert!(!valid_model_name("bad-name"));
+    }
+
+    #[test]
+    fn model_templates_parse_as_rea_models() {
+        for template in ["blank", "switch", "threshold", "inhibitor"] {
+            let source = model_template("StudioTemplate", template);
+            let parsed = rea_engine::analyze_source(&source);
+            assert!(parsed.ok, "{template}: {:?}", parsed.diagnostics);
+            assert_eq!(parsed.network.as_deref(), Some("StudioTemplate"));
+        }
+    }
+
+    #[test]
     fn simulation_preview_runs_gillespie() {
         let out = run_simulation_preview("examples/switch.rea".into(), 5, Some(1))
             .expect("simulation preview should work");
@@ -288,6 +393,9 @@ pub fn run() {
             check_updates,
             download_update,
             launch_update_installer,
+            install_update_now,
+            quit_app,
+            create_model,
             explore_state_space,
             run_simulation_preview
         ])

@@ -41,9 +41,13 @@ Cytoscape, с реальным разбором `.rea`, графом модел�
     аксиом (`scripts/check_axioms.py`) и объяснение границы доверия.
 - **Центр обновлений**: при запуске Studio автоматически проверяет
   `GitHub Releases` (`DaHataaa/rea-lab`), показывает badge `Update vX.Y.Z`,
-  заметки релиза и ассеты; обновление скачивается **внутри приложения** в
-  `Downloads`, затем запускается установщик (NSIS `.exe` или MSI). Ручная
-  кнопка **Updates** повторяет проверку.
+  заметки релиза и ассеты. Кнопка **«Обновить сейчас»** скачивает и запускает
+  установщик на лету: NSIS — `/P /UPDATE /R` (пассивная установка +
+  автоперезапуск после выхода Studio), MSI — `/passive /norestart`. Ручное
+  скачивание в `Downloads` осталось запасным вариантом.
+- **Новая модель из шаблона**: кнопка `+` в браузере или `Ctrl/Cmd+N` —
+  выбор имени и шаблона (`switch`, `threshold`, `inhibitor`, `blank`), файл
+  создаётся в `solutions/` и сразу открывается.
 - **Time Lab · Gillespie preview**: запуск `rea_lang sim` с выбранными шагами и
   seed прямо из панели, вывод трассы на экран.
 - **State Space Explorer**: Rust-движок `rea-engine` полностью разбирает модель
@@ -131,6 +135,7 @@ pnpm tauri build              # release + установщик (MSI/NSIS на Wi
 # горячие клавиши в приложении:
 #   Ctrl/Cmd+S — сохранить модель
 #   Ctrl/Cmd+P — фокус в поиск моделей слева
+#   Ctrl/Cmd+N — новая модель из шаблона
 #   F1 или ?   — Rea Reference & Help (поиск, шаблоны, контекстная справка)
 #   Esc        — закрыть справку/обновления
 #   перетаскивание разделителей — менять ширину/высоту панелей,
@@ -144,10 +149,10 @@ cargo run -p rea-lsp          # LSP-сервер (stdio)
 Проверенный результат на этой машине:
 
 - `pnpm build` — успешно, `dist/` собирается;
-- `cargo test --workspace` - 21 тест Rust (engine unit + 42-модельный integration,
+- `cargo test --workspace` - 24 теста Rust (engine unit + 42-модельный integration,
   bridge, LSP, updater, Tauri-команды, включая реальный Lean build,
-  `certify_model`, `explore_state_space` и `run_simulation_preview`;
-  1 сетевой тест ignored);
+  `certify_model`, `explore_state_space`, `run_simulation_preview` и шаблоны
+  новых моделей; 1 сетевой тест ignored);
 - `pnpm tauri build --debug --no-bundle` — собран `D:\rea-target\debug\studio.exe`;
 - приложение запускается и остаётся работать (проверено запуском на 6 секунд);
 - `rea-updater` живой тест GitHub Releases API - `latest_version=0.8.0`,
@@ -155,16 +160,16 @@ cargo run -p rea-lsp          # LSP-сервер (stdio)
 - `cargo test --workspace` покрывает engine, bridge, LSP, updater и Tauri-команды
   (включая `verify_model("examples/switch.rea")` и `run_simulation_preview`).
 
-## Релиз 0.10.0
+## Релиз 0.11.0
 
 Актуальный упакованный релиз опубликован на GitHub:
-**https://github.com/DaHataaa/rea-lab/releases/tag/v0.10.0**
+**https://github.com/DaHataaa/rea-lab/releases/tag/v0.11.0**
 
 Артефакты Windows x64:
 
-- `ReaStudio_0.10.0_x64_en-US.msi` — MSI-установщик;
-- `ReaStudio_0.10.0_x64-setup.exe` — NSIS-установщик (рекомендуется для обновления из приложения);
-- `ReaStudio_0.10.0_windows_x64_portable.zip` — portable `ReaStudio.exe` + README.
+- `ReaStudio_0.11.0_x64_en-US.msi` — MSI-установщик;
+- `ReaStudio_0.11.0_x64-setup.exe` — NSIS-установщик (рекомендуется для одно-кликового обновления из приложения);
+- `ReaStudio_0.11.0_windows_x64_portable.zip` — portable `ReaStudio.exe` + README.
 
 В приложении работает **Центр обновлений**: автопроверка GitHub Releases при
 запуске, badge `Update vX.Y.Z`, скачивание установщика в `Downloads` и запуск

@@ -865,8 +865,11 @@ JupyterLab удобен для ноутбуков, но не является ID
   `Certify` — `rea-cert/1` + независимый `check-cert`; вкладки **Результат /
   Сертификаты (payload + Lean) / TCB** с аудитом аксиом и границей доверия;
 - **Центр обновлений**: автопроверка GitHub Releases при запуске, badge
-  `Update vX.Y.Z`, скачивание ассета внутри приложения в `Downloads` и запуск
-  установщика; **Time Lab** — Gillespie preview через `rea_lang sim`;
+  `Update vX.Y.Z`, кнопка «Обновить сейчас» (пассивная установка + автоперезапуск
+  через NSIS `/P /UPDATE /R`, либо passive MSI) и ручное скачивание в `Downloads`;
+  **Time Lab** — Gillespie preview через `rea_lang sim`;
+- **Новая модель из шаблона** (`+` / `Ctrl+N`) с созданием в `solutions/` и
+  мгновенным открытием;
 - **State Space Explorer**: Rust-парсер полной модели и BFS достижимых
   состояний, интерактивный граф, тупики/циклы/cap, выбор сценария и
   инспектор выбранного состояния;
@@ -878,7 +881,7 @@ JupyterLab удобен для ноутбуков, но не является ID
 
 Подробности запуска, установленного окружения и локального GNU/LLVM workaround —
 в [`studio/README.md`](studio/README.md). Актуальный упакованный релиз:
-[Rea Studio v0.10.0](https://github.com/DaHataaa/rea-lab/releases/tag/v0.10.0)
+[Rea Studio v0.11.0](https://github.com/DaHataaa/rea-lab/releases/tag/v0.11.0)
 (MSI, NSIS setup, portable zip + встроенный центр обновлений).
 
 ---

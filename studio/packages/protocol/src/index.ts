@@ -141,6 +141,15 @@ export interface DownloadResult {
   message: string;
 }
 
+export interface InstallNowResult {
+  ok: boolean;
+  path: string;
+  bytes: number;
+  message: string;
+  requiresExit: boolean;
+  autoRestart: boolean;
+}
+
 export interface StateNode {
   id: number;
   state: number[];

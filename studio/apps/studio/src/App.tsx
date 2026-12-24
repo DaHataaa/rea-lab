@@ -8,6 +8,7 @@ import type {
   CertificateClaim,
   CheckCertResult,
   DownloadResult,
+  InstallNowResult,
   ModelFile,
   ParseResult,
   ReleaseAsset,
@@ -38,7 +39,9 @@ import {
   Minimize2,
   Network,
   Play,
+  Plus,
   RefreshCw,
+  Rocket,
   Save,
   Search,
   ShieldCheck,
@@ -107,6 +110,29 @@ function usePersistentSize(key: string, initial: number, min: number, max: numbe
   return [value, setValue, adjust] as const;
 }
 
+const NEW_MODEL_TEMPLATES = [
+  {
+    id: "switch",
+    label: "Switch — переключатель A ↔ B",
+    description: "Обратимый цикл, инвариант суммы, deadlock-free, cycle, explore.",
+  },
+  {
+    id: "threshold",
+    label: "Threshold — пороговый ингибитор",
+    description: "unless C >= 2, ранжирование, acyclic, converge, always.",
+  },
+  {
+    id: "inhibitor",
+    label: "Inhibitor — unless I",
+    description: "Ветвление A -> B / A -> I, инвариант, ranking, reachable-if.",
+  },
+  {
+    id: "blank",
+    label: "Blank — минимальная модель",
+    description: "Два вида, одна реакция, check explore states.",
+  },
+] as const;
+
 const HELP_CATEGORIES: Array<ReferenceCategory | "all"> = [
   "all",
   "language",
@@ -157,6 +183,12 @@ function App() {
   const [spacePath, setSpacePath] = useState("");
   const [spaceCap, setSpaceCap] = useState(2000);
   const [initIndex, setInitIndex] = useState(0);
+  const [installingNow, setInstallingNow] = useState(false);
+  const [newModelOpen, setNewModelOpen] = useState(false);
+  const [newModelName, setNewModelName] = useState("NewModel");
+  const [newModelTemplate, setNewModelTemplate] = useState<string>("switch");
+  const [newModelError, setNewModelError] = useState("");
+  const [newModelBusy, setNewModelBusy] = useState(false);
   const [selectedState, setSelectedState] = useState<number | null>(null);
   const [proofTab, setProofTab] = useState<ProofTab>("result");
   const [certDoc, setCertDoc] = useState<CertDocument | null>(null);
@@ -276,6 +308,41 @@ function App() {
     }
   }, [downloaded, notify]);
 
+  const installUpdateNow = useCallback(
+    async (asset: ReleaseAsset) => {
+      if (downloadingUrl !== null) return;
+      setDownloadingUrl(asset.url);
+      setUpdateError("");
+      setInstallMessage("");
+      try {
+        const result = await invoke<InstallNowResult>("install_update_now", {
+          url: asset.url,
+          fileName: asset.name,
+        });
+        setDownloaded({
+          ok: result.ok,
+          path: result.path,
+          bytes: result.bytes,
+          message: result.message,
+        });
+        setInstallMessage(result.message);
+        setInstallingNow(true);
+        notify(result.message);
+        if (result.requiresExit) {
+          window.setTimeout(() => {
+            void invoke("quit_app").catch(() => {});
+          }, 1800);
+        }
+      } catch (error) {
+        setUpdateError(String(error));
+        notify(`Ошибка установки: ${String(error)}`);
+      } finally {
+        setDownloadingUrl(null);
+      }
+    },
+    [downloadingUrl, notify],
+  );
+
   const openModel = useCallback(
     async (path: string) => {
       setLoadingModel(true);
@@ -346,6 +413,31 @@ function App() {
     return () => window.clearTimeout(timer);
   }, [content, selectedPath]);
 
+  const createNewModel = useCallback(async () => {
+    const name = newModelName.trim();
+    if (!name) {
+      setNewModelError("Укажите имя модели");
+      return;
+    }
+    setNewModelBusy(true);
+    setNewModelError("");
+    try {
+      const path = await invoke<string>("create_model", {
+        name,
+        template: newModelTemplate,
+      });
+      const info = await invoke<WorkspaceInfo>("workspace_info");
+      setWorkspace(info);
+      setNewModelOpen(false);
+      await openModel(path);
+      notify(`Создана модель ${path}`);
+    } catch (error) {
+      setNewModelError(String(error));
+    } finally {
+      setNewModelBusy(false);
+    }
+  }, [newModelName, newModelTemplate, notify, openModel]);
+
   const refreshWorkspace = useCallback(async () => {
     try {
       const info = await invoke<WorkspaceInfo>("workspace_info");
@@ -368,6 +460,12 @@ function App() {
         event.preventDefault();
         modelSearchRef.current?.focus();
         modelSearchRef.current?.select();
+      } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "n") {
+        event.preventDefault();
+        setNewModelName("NewModel");
+        setNewModelTemplate("switch");
+        setNewModelError("");
+        setNewModelOpen(true);
       } else if (event.key === "F1") {
         event.preventDefault();
         setHelpOpen((v) => !v);
@@ -764,6 +862,18 @@ function App() {
             <span>Workspace</span>
             <div className="sidebar-title-actions">
               <span className="count-badge">{workspace?.models.length ?? 0}</span>
+              <button
+                className="icon-mini"
+                onClick={() => {
+                  setNewModelName("NewModel");
+                  setNewModelTemplate("switch");
+                  setNewModelError("");
+                  setNewModelOpen(true);
+                }}
+                title="Новая модель из шаблона (Ctrl/Cmd+N)"
+              >
+                <Plus size={13} />
+              </button>
               <button
                 className="icon-mini"
                 onClick={() => void refreshWorkspace()}
@@ -1564,6 +1674,78 @@ function App() {
         </aside>
       </div>
 
+      {newModelOpen && (
+        <div className="modal-overlay" onClick={() => setNewModelOpen(false)}>
+          <div className="new-model-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="new-model-head">
+              <div>
+                <div className="help-title">
+                  <FileCode2 size={17} /> Новая модель
+                </div>
+                <div className="help-sub">
+                  Шаблон создаётся в <code>solutions/</code> и сразу открывается в редакторе
+                </div>
+              </div>
+              <button
+                className="btn icon-btn"
+                onClick={() => setNewModelOpen(false)}
+                title="Закрыть"
+              >
+                <X size={15} />
+              </button>
+            </div>
+            <div className="new-model-body">
+              <label className="new-model-field">
+                <span>Имя модели</span>
+                <input
+                  autoFocus
+                  value={newModelName}
+                  onChange={(e) => setNewModelName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") void createNewModel();
+                  }}
+                  placeholder="например MySwitch"
+                />
+                <small>Латиница/цифры/_, не начинается с цифры. Задаёт имя Lean-модуля.</small>
+              </label>
+              <div className="new-model-field">
+                <span>Шаблон</span>
+                <div className="template-grid">
+                  {NEW_MODEL_TEMPLATES.map((tpl) => (
+                    <button
+                      key={tpl.id}
+                      className={`template-card ${newModelTemplate === tpl.id ? "active" : ""}`}
+                      onClick={() => setNewModelTemplate(tpl.id)}
+                    >
+                      <b>{tpl.label}</b>
+                      <small>{tpl.description}</small>
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {newModelError && (
+                <div className="update-error">
+                  <AlertTriangle size={14} /> {newModelError}
+                </div>
+              )}
+              <div className="new-model-actions">
+                <button className="btn" onClick={() => setNewModelOpen(false)}>
+                  Отмена
+                </button>
+                <button
+                  className="btn primary"
+                  onClick={() => void createNewModel()}
+                  disabled={newModelBusy || !newModelName.trim()}
+                >
+                  {newModelBusy ? <Loader2 size={14} className="spin" /> : <Plus size={14} />}
+                  Создать и открыть
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {updateOpen && (
         <div className="help-overlay update-overlay" onClick={() => setUpdateOpen(false)}>
           <aside className="help-drawer update-drawer" onClick={(e) => e.stopPropagation()}>
@@ -1621,11 +1803,41 @@ function App() {
                 )}
               </div>
 
+              {installingNow && (
+                <div className="update-installing">
+                  <Loader2 size={20} className="spin" />
+                  <div>
+                    <b>Установка обновления…</b>
+                    <p>{installMessage || "Приложение закроется и перезапустится автоматически."}</p>
+                  </div>
+                </div>
+              )}
+
+              {updateInfo?.updateAvailable &&
+                updateInfo.recommendedAsset &&
+                (updateInfo.recommendedAsset.kind === "nsis" ||
+                  updateInfo.recommendedAsset.kind === "msi") && (
+                  <button
+                    className="btn primary update-now-btn"
+                    onClick={() => void installUpdateNow(updateInfo.recommendedAsset!)}
+                    disabled={downloadingUrl !== null || installingNow}
+                  >
+                    {downloadingUrl === updateInfo.recommendedAsset.url ? (
+                      <Loader2 size={16} className="spin" />
+                    ) : (
+                      <Rocket size={16} />
+                    )}
+                    {downloadingUrl === updateInfo.recommendedAsset.url
+                      ? "Скачиваем и устанавливаем…"
+                      : "Обновить сейчас — скачать, установить и перезапустить"}
+                  </button>
+                )}
+
               <div className="update-actions">
                 <button
                   className="btn"
                   onClick={() => void checkUpdates(false)}
-                  disabled={updateBusy}
+                  disabled={updateBusy || installingNow}
                 >
                   {updateBusy ? <Loader2 size={14} className="spin" /> : <RefreshCw size={14} />}
                   Проверить обновления
@@ -1679,16 +1891,16 @@ function App() {
                                 </div>
                               </div>
                               <button
-                                className={`btn ${recommended ? "primary" : ""}`}
+                                className="btn"
                                 onClick={() => void downloadAsset(asset)}
-                                disabled={downloadingUrl !== null}
+                                disabled={downloadingUrl !== null || installingNow}
                               >
                                 {downloadingUrl === asset.url ? (
                                   <Loader2 size={14} className="spin" />
                                 ) : (
                                   <Download size={14} />
                                 )}
-                                Скачать в приложении
+                                Скачать вручную
                               </button>
                             </div>
                           );

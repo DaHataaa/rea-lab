@@ -46,6 +46,17 @@ pub struct DownloadResult {
     pub message: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct InstallNowResult {
+    pub ok: bool,
+    pub path: String,
+    pub bytes: u64,
+    pub message: String,
+    pub requires_exit: bool,
+    pub auto_restart: bool,
+}
+
 pub fn current_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
 }
@@ -278,6 +289,71 @@ pub fn download_asset(url: &str, file_name: &str, dest_dir: Option<&str>) -> Res
     })
 }
 
+fn update_launch_spec(path: &str) -> Result<(&'static str, Vec<String>), String> {
+    let ext = Path::new(path)
+        .extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if ext == "exe" {
+        Ok((
+            "",
+            vec![
+                path.to_string(),
+                "/P".to_string(),
+                "/UPDATE".to_string(),
+                "/R".to_string(),
+            ],
+        ))
+    } else if ext == "msi" {
+        Ok((
+            "msiexec",
+            vec![
+                "/i".to_string(),
+                path.to_string(),
+                "/passive".to_string(),
+                "/norestart".to_string(),
+            ],
+        ))
+    } else {
+        Err(
+            "Автоматическая установка поддержана для NSIS .exe и MSI; portable zip распакуйте вручную"
+                .to_string(),
+        )
+    }
+}
+
+/// One-click "update now": download and start the installer in Tauri's
+/// update mode (`/P /UPDATE /R` for NSIS, passive MSI for `.msi`).
+pub fn install_update_now(url: &str, file_name: &str) -> Result<InstallNowResult, String> {
+    let downloaded = download_asset(url, file_name, None)?;
+    let (program, args) = update_launch_spec(&downloaded.path)?;
+    let is_nsis = program.is_empty();
+    if is_nsis {
+        Command::new(Path::new(&downloaded.path))
+            .args(&args[1..])
+            .spawn()
+            .map_err(|e| format!("не удалось запустить установщик: {e}"))?;
+    } else {
+        Command::new(program)
+            .args(&args)
+            .spawn()
+            .map_err(|e| format!("не удалось запустить {program}: {e}"))?;
+    }
+    Ok(InstallNowResult {
+        ok: true,
+        path: downloaded.path,
+        bytes: downloaded.bytes,
+        message: if is_nsis {
+            "Пассивная установка запущена. Rea Studio сейчас закроется и перезапустится автоматически.".to_string()
+        } else {
+            "MSI-установка запущена в пассивном режиме. После завершения откройте Rea Studio заново.".to_string()
+        },
+        requires_exit: true,
+        auto_restart: is_nsis,
+    })
+}
+
 /// Launch a downloaded installer (NSIS `.exe` or MSI via `msiexec`).
 pub fn launch_installer(path: &str) -> Result<String, String> {
     let p = Path::new(path);
@@ -340,6 +416,26 @@ mod tests {
         assert_eq!(info.latest_version, "0.7.0");
         assert_eq!(info.recommended_asset.unwrap().kind, "nsis");
         assert_eq!(info.assets.len(), 3);
+    }
+
+    #[test]
+    fn builds_one_click_update_launch_spec() {
+        let (program, args) = update_launch_spec("C:/Downloads/ReaStudio-setup.exe").unwrap();
+        assert!(program.is_empty());
+        assert_eq!(
+            &args[1..],
+            &[
+                "/P".to_string(),
+                "/UPDATE".to_string(),
+                "/R".to_string()
+            ]
+        );
+        let (program, args) = update_launch_spec("C:/Downloads/ReaStudio.msi").unwrap();
+        assert_eq!(program, "msiexec");
+        assert_eq!(args[0], "/i");
+        assert!(args.contains(&"/passive".to_string()));
+        assert!(args.contains(&"/norestart".to_string()));
+        assert!(update_launch_spec("C:/Downloads/portable.zip").is_err());
     }
 
     #[test]

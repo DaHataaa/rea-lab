@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.11.0 — 2026-12-24
+
+- **One-click update on the fly**: кнопка «Обновить сейчас — скачать, установить и
+  перезапустить» в центре обновлений. NSIS-установщик запускается в режиме
+  `/P /UPDATE /R` (пассивная установка + автоперезапуск), приложение само
+  закрывается через 1.8 с; для MSI — `/passive /norestart`. Ручное скачивание
+  осталось как запасной вариант.
+- **Новая модель из шаблона** (`+` в браузере или `Ctrl/Cmd+N`): выбор имени и
+  шаблона (`switch`, `threshold`, `inhibitor`, `blank`), создание в
+  `solutions/<Name>.rea`, автоматическое обновление workspace и открытие файла;
+  Rust-валидация имени и тесты парсинга всех шаблонов.
+- Version bump 0.11.0, docs, packaged release.
+
 ## 0.10.0 — 2026-12-24
 
 - **Resizable workspace**: drag handles for the left browser, right inspector,
