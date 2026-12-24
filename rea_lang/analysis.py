@@ -257,7 +257,7 @@ def acyclic_ranks(net: Network, states: list[State]) -> list[int] | None:
     return rank
 
 
-def find_cycle(net: Network, cap: int = 20000):
+def find_cycle(net: Network, cap: int = 20000, allowed=None):
     """Find a reachable cycle by iterative DFS.
 
     Returns `(prefix, cycle_states, cycle_reactions, complete)`:
@@ -266,15 +266,25 @@ def find_cycle(net: Network, cap: int = 20000):
     `complete` is True iff the whole reachable graph was explored (so an
     empty cycle list means the graph is acyclic).  With a truncated search
     and no cycle found, cycle_states is empty and complete is False.
+
+    If `allowed` is given, only states satisfying it are visited; that is
+    the path-restricted search used for general CTL EG certificates.
     """
     x0: State = tuple(net.init)
+    if allowed is not None and not allowed(x0):
+        return [], [], [], True
     color: dict[State, int] = {x0: 1}
     path: list[State] = [x0]
     path_edges: list[int] = []
     truncated = False
 
     def neighbours(x: State) -> list[tuple[int, State]]:
-        return [(r, fire(net, r, x)) for r in enabled_reactions(net, x)]
+        out: list[tuple[int, State]] = []
+        for r in enabled_reactions(net, x):
+            y = fire(net, r, x)
+            if allowed is None or allowed(y):
+                out.append((r, y))
+        return out
 
     stack: list[tuple[State, int, list[tuple[int, State]]]] = [(x0, 0, neighbours(x0))]
     while stack:

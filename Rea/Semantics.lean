@@ -609,6 +609,11 @@ def runTrace (x : State n) : List (Fin m) → Option (State n)
   | r :: rs =>
       if N.enabled x r then runTrace (N.fire x r) rs else none
 
+/-- States visited by a trace (including the starting state; stops at a disabled reaction). -/
+def traceStates (x : State n) : List (Fin m) → List (State n)
+  | [] => [x]
+  | r :: rs => if N.enabled x r then x :: traceStates (N.fire x r) rs else [x]
+
 /-- Any successful trace is a valid reachability proof. -/
 theorem runTrace_sound : ∀ (tr : List (Fin m)) {x y : State n},
     N.runTrace x tr = some y → N.Reachable x y := by
@@ -665,6 +670,24 @@ theorem infinite_run_step {a b : State n} (hstep : N.Step a b)
       show N.Step (g k) (g (k + 1))
       exact hg k
 
+/-- Prepend one transition to an infinite execution that always stays in `P`. -/
+theorem infinite_run_step_in (P : State n → Prop) {a b : State n} (hstep : N.Step a b)
+    (hPa : P a) {g : Nat → State n} (hg0 : g 0 = b) (hg : ∀ i, N.Step (g i) (g (i + 1)))
+    (hgP : ∀ i, P (g i)) :
+    ∃ f : Nat → State n, f 0 = a ∧ (∀ i, N.Step (f i) (f (i + 1))) ∧ ∀ i, P (f i) := by
+  refine ⟨fun i => match i with | 0 => a | k + 1 => g k, rfl, ?_, ?_⟩
+  · intro i
+    cases i with
+    | zero =>
+        show N.Step a (g 0)
+        rw [hg0]
+        exact hstep
+    | succ k => exact hg k
+  · intro i
+    cases i with
+    | zero => exact hPa
+    | succ k => exact hgP k
+
 /-- Prefixing an infinite run by a successfully executed trace. -/
 theorem infinite_run_of_trace :
     ∀ (x : State n) (tr : List (Fin m)) (y : State n),
@@ -687,6 +710,47 @@ theorem infinite_run_of_trace :
         exact N.infinite_run_step ⟨r, hen, rfl⟩ hg0 hgs
       · simp at hpre
 
+/-- Prefixing a `P`-invariant infinite run by a trace whose states all satisfy `P`. -/
+theorem infinite_run_of_trace_in (P : State n → Prop) :
+    ∀ (x : State n) (tr : List (Fin m)) (y : State n),
+      N.runTrace x tr = some y →
+      (∀ s ∈ N.traceStates x tr, P s) →
+      (∃ g : Nat → State n, g 0 = y ∧ (∀ i, N.Step (g i) (g (i + 1))) ∧ ∀ i, P (g i)) →
+      ∃ f : Nat → State n, f 0 = x ∧ (∀ i, N.Step (f i) (f (i + 1))) ∧ ∀ i, P (f i) := by
+  intro x tr
+  induction tr generalizing x with
+  | nil =>
+      intro y hrun hpre hg
+      simp only [CRN.runTrace, Option.some.injEq] at hrun
+      subst hrun
+      exact hg
+  | cons r rs ih =>
+      intro y hrun hpre hg
+      simp only [CRN.runTrace] at hrun
+      split at hrun
+      · rename_i hen
+        simp only [CRN.traceStates, hen, ite_true, List.mem_cons, forall_eq_or_imp] at hpre
+        have hxP : P x := hpre.1
+        have htailP : ∀ s ∈ N.traceStates (N.fire x r) rs, P s := hpre.2
+        obtain ⟨g, hg0, hgs, hgP⟩ := ih (N.fire x r) y hrun htailP hg
+        exact N.infinite_run_step_in P ⟨r, hen, rfl⟩ hxP hg0 hgs hgP
+      · simp at hrun
+
+/-- A closed cycle that always stays in `P` gives a `P`-invariant infinite run. -/
+theorem infinite_run_of_cycle_in (P : State n → Prop) (L : Nat) (hL : 0 < L)
+    (cyc : Fin L → State n)
+    (hcycle : ∀ i : Fin L, N.Step (cyc i) (cyc (cycNext L hL i)))
+    (hP : ∀ i : Fin L, P (cyc i)) :
+    ∃ g : Nat → State n, g 0 = cyc ⟨0, hL⟩ ∧ (∀ i, N.Step (g i) (g (i + 1))) ∧
+      ∀ i, P (g i) := by
+  let i0 : Fin L := ⟨0, hL⟩
+  let g : Nat → State n := fun k => cyc (iterate (cycNext L hL) k i0)
+  refine ⟨g, rfl, ?_, ?_⟩
+  · intro i
+    exact hcycle (iterate (cycNext L hL) i i0)
+  · intro i
+    exact hP (iterate (cycNext L hL) i i0)
+
 /-- **Cycle certificate.**  A trace from `x0` to a state on an explicit closed
 cycle gives an infinite execution starting at `x0`. -/
 theorem exists_infinite_run_of_trace_cycle (L : Nat) (hL : 0 < L)
@@ -695,6 +759,18 @@ theorem exists_infinite_run_of_trace_cycle (L : Nat) (hL : 0 < L)
     (pre : List (Fin m)) (hpre : N.runTrace x0 pre = some (cyc ⟨0, hL⟩)) :
     ∃ f : Nat → State n, f 0 = x0 ∧ ∀ i, N.Step (f i) (f (i + 1)) :=
   N.infinite_run_of_trace x0 pre (cyc ⟨0, hL⟩) hpre (N.infinite_run_of_cycle L hL cyc hcycle)
+
+/-- **Path-restricted cycle certificate (general EG).**  A trace and a cycle
+staying inside `P` give an infinite execution from `x0` that always stays in `P`. -/
+theorem exists_infinite_run_of_trace_cycle_in (P : State n → Prop) (L : Nat) (hL : 0 < L)
+    (cyc : Fin L → State n)
+    (hcycle : ∀ i : Fin L, N.Step (cyc i) (cyc (cycNext L hL i)))
+    (hcycP : ∀ i : Fin L, P (cyc i))
+    (pre : List (Fin m)) (hpre : N.runTrace x0 pre = some (cyc ⟨0, hL⟩))
+    (hpreP : ∀ s ∈ N.traceStates x0 pre, P s) :
+    ∃ f : Nat → State n, f 0 = x0 ∧ (∀ i, N.Step (f i) (f (i + 1))) ∧ ∀ i, P (f i) :=
+  N.infinite_run_of_trace_in P x0 pre (cyc ⟨0, hL⟩) hpre hpreP
+    (N.infinite_run_of_cycle_in P L hL cyc hcycle hcycP)
 
 /-- A trace table whose rows are all justified by `runTrace` yields
 reachability of every listed state from `x0` (no per-state case split needed). -/

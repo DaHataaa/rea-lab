@@ -1,0 +1,17 @@
+# CTL EG с ветвлением: из A можно уйти в тупик C или пойти в цикл A <-> B.
+# Формула A + B = 1 верна на цикле, но ложна в достижимом состоянии C = 1.
+# Поэтому EG доказывается не инвариантом на всём достижимом множестве,
+# а поиском пути и цикла внутри множества состояний, где формула верна.
+
+network EgBranch
+
+species A, B, C
+init A = 1, B = 0, C = 0
+
+reaction toB: A -> B
+reaction back: B -> A
+reaction leave: A -> C
+
+check eg loop_in_ab: A + B = 1
+check reachable-if c_reached: C = 1
+check explore states

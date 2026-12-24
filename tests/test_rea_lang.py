@@ -722,21 +722,35 @@ class EmitTests(unittest.TestCase):
         sw = parse_file(str(ROOT / "examples" / "switch.rea"))
         em = emit_lean(sw)
         self.assertIn("theorem eg_keep_in_p", em.code)
-        self.assertIn("exists_infinite_run_of_trace_cycle", em.code)
+        self.assertIn("exists_infinite_run_of_trace_cycle_in", em.code)
+        br = parse_file(str(ROOT / "examples" / "eg_branch.rea"))
+        em2 = emit_lean(br)
+        self.assertIn("theorem eg_loop_in_ab", em2.code)
+        self.assertIn("theorem pre_loop_in_ab_in", em2.code)
+        self.assertIn("theorem hcyc_in_loop_in_ab", em2.code)
+        # Formula holds at x0, but no reachable P-cycle: A=1 loses A after r.
         bad = parse_text(
             "network T\nspecies A, B\ninit A = 1, B = 0\nreaction r: A -> B\n"
             "check eg nope: A = 1\n"
         )
         with self.assertRaises(ReaError) as ctx:
             emit_lean(bad)
-        self.assertIn("нарушена", ctx.exception.message)
+        self.assertIn("цикл", ctx.exception.message)
+        # Formula fails at x0: no run can start inside P.
+        bad0 = parse_text(
+            "network T\nspecies A, B\ninit A = 1, B = 0\nreaction r: A -> B\n"
+            "check eg nope: A = 2\n"
+        )
+        with self.assertRaises(ReaError) as ctx0:
+            emit_lean(bad0)
+        self.assertIn("начальном состоянии", ctx0.exception.message)
         bad2 = parse_text(
             "network T\nspecies A, B\ninit A = 1, B = 0\nreaction r: A -> B\n"
             "check eg nope: A = 1 or B = 1\n"
         )
         with self.assertRaises(ReaError) as ctx2:
             emit_lean(bad2)
-        self.assertIn("цикл не найден", ctx2.exception.message)
+        self.assertIn("цикл", ctx2.exception.message)
 
     def test_until(self) -> None:
         sw = parse_file(str(ROOT / "examples" / "switch.rea"))
