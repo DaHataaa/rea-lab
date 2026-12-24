@@ -24,10 +24,15 @@ Cytoscape, с реальным разбором `.rea`, графом модел�
   файла). Контекстная справка `?` открывается у каждого утверждения.
 - **Monaco Intelligence**: автодополнение keywords/check-шаблонов/видов/реакций,
   hover-карточки по claim-видам и символам модели, inline-маркеры диагностики.
-- **Proof Inspector**: кнопка **Verify** запускает `python -m rea_lang build <файл>`
-  (Lean kernel), кнопка **Certify** экспортирует `rea-cert/1` JSON и прогоняет
-  независимый `check-cert`; у каждого утверждения есть контекстный `?` по его
-  виду проверки.
+- **Proof Inspector 2.0**: кнопка **Verify** запускает Lean и возвращает
+  структурированный отчёт (целевые модули, статусы модулей, время); кнопка
+  **Certify** экспортирует `rea-cert/1`, прогоняет независимый `check-cert` и
+  разбирает JSON. У каждого утверждения есть статус (verified / failed / stale /
+  pending) и контекстный `?`; вкладки **Результат / Сертификаты / TCB**:
+  - **Сертификаты** — список сертификатов, theorem, description, payload JSON и
+    сгенерированный Lean-код;
+  - **TCB / Доверие** — версия Lean, результаты Verify/check-cert, кнопка аудита
+    аксиом (`scripts/check_axioms.py`) и объяснение границы доверия.
 - **Центр обновлений**: при запуске Studio автоматически проверяет
   `GitHub Releases` (`DaHataaa/rea-lab`), показывает badge `Update vX.Y.Z`,
   заметки релиза и ассеты; обновление скачивается **внутри приложения** в
@@ -130,9 +135,10 @@ cargo run -p rea-lsp          # LSP-сервер (stdio)
 Проверенный результат на этой машине:
 
 - `pnpm build` — успешно, `dist/` собирается;
-- `cargo test --workspace` - 20 тестов Rust (engine unit + 42-модельный integration,
+- `cargo test --workspace` - 21 тест Rust (engine unit + 42-модельный integration,
   bridge, LSP, updater, Tauri-команды, включая реальный Lean build,
-  `explore_state_space` и `run_simulation_preview`; 1 сетевой тест ignored);
+  `certify_model`, `explore_state_space` и `run_simulation_preview`;
+  1 сетевой тест ignored);
 - `pnpm tauri build --debug --no-bundle` — собран `D:\rea-target\debug\studio.exe`;
 - приложение запускается и остаётся работать (проверено запуском на 6 секунд);
 - `rea-updater` живой тест GitHub Releases API - `latest_version=0.8.0`,
@@ -140,16 +146,16 @@ cargo run -p rea-lsp          # LSP-сервер (stdio)
 - `cargo test --workspace` покрывает engine, bridge, LSP, updater и Tauri-команды
   (включая `verify_model("examples/switch.rea")` и `run_simulation_preview`).
 
-## Релиз 0.8.0
+## Релиз 0.9.0
 
 Актуальный упакованный релиз опубликован на GitHub:
-**https://github.com/DaHataaa/rea-lab/releases/tag/v0.8.0**
+**https://github.com/DaHataaa/rea-lab/releases/tag/v0.9.0**
 
 Артефакты Windows x64:
 
-- `ReaStudio_0.8.0_x64_en-US.msi` — MSI-установщик;
-- `ReaStudio_0.8.0_x64-setup.exe` — NSIS-установщик (рекомендуется для обновления из приложения);
-- `ReaStudio_0.8.0_windows_x64_portable.zip` — portable `ReaStudio.exe` + README.
+- `ReaStudio_0.9.0_x64_en-US.msi` — MSI-установщик;
+- `ReaStudio_0.9.0_x64-setup.exe` — NSIS-установщик (рекомендуется для обновления из приложения);
+- `ReaStudio_0.9.0_windows_x64_portable.zip` — portable `ReaStudio.exe` + README.
 
 В приложении работает **Центр обновлений**: автопроверка GitHub Releases при
 запуске, badge `Update vX.Y.Z`, скачивание установщика в `Downloads` и запуск

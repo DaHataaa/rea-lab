@@ -2,7 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use rea_engine::{ParseResult, StateSpaceResult};
-use rea_lean_bridge::{CheckCertResult, VerifyResult};
+use rea_lean_bridge::{AxiomAuditResult, CheckCertResult, VerifyResult};
 use rea_updater::{DownloadResult, UpdateInfo};
 use serde::{Deserialize, Serialize};
 
@@ -106,6 +106,11 @@ fn app_version() -> String {
 }
 
 #[tauri::command]
+fn axiom_audit() -> AxiomAuditResult {
+    rea_lean_bridge::axiom_audit(&root())
+}
+
+#[tauri::command]
 fn check_updates() -> Result<UpdateInfo, String> {
     rea_updater::check_latest(&rea_updater::current_version())
 }
@@ -206,6 +211,21 @@ mod tests {
         let result = verify_model("examples/switch.rea".into(), Some(20000));
         assert!(result.ok, "stdout:\n{}\nstderr:\n{}", result.stdout, result.stderr);
         assert!(result.stdout.contains("Lean") || result.stdout.contains("Switch"));
+        assert!(result.target_modules.iter().any(|m| m == "Switch"));
+        assert!(result
+            .module_statuses
+            .iter()
+            .any(|m| m.name == "Switch" && m.ok));
+    }
+
+    #[test]
+    fn certify_returns_certificate_json_and_checker_result() {
+        let result = certify_model("examples/switch.rea".into(), Some(20000));
+        assert!(result.ok, "{}", result.output);
+        let json = result.certificate_json.expect("certificate_json must be present");
+        assert!(json.contains("\"schema\": \"rea-cert/1\""));
+        assert!(json.contains("Switch"));
+        assert!(result.output.contains("независимо проверено"));
     }
 
     #[test]
@@ -244,6 +264,7 @@ pub fn run() {
             verify_model,
             certify_model,
             app_version,
+            axiom_audit,
             check_updates,
             download_update,
             launch_update_installer,

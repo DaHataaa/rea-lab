@@ -1898,3 +1898,260 @@ kbd {
   max-width: 420px;
   font-size: 11px;
 }
+
+/* --------------------------------------------------------- proof upgrade */
+.claim-status {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+}
+
+.claim-status.verified {
+  color: #34d399;
+}
+
+.claim-status.failed {
+  color: #fb7185;
+}
+
+.claim-status.stale {
+  color: #fbbf24;
+}
+
+.claim-status.pending {
+  color: #52657a;
+}
+
+.proof-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-bottom: 1px solid #182533;
+  padding-bottom: 6px;
+}
+
+.proof-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #8297ad;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.proof-tab:hover {
+  color: #d8e9fa;
+  background: #101b27;
+}
+
+.proof-tab.active {
+  color: #e8f6ff;
+  background: #122131;
+  border-color: #2a4159;
+}
+
+.proof-tab .count-badge {
+  font-size: 9px;
+  padding: 0 4px;
+}
+
+.module-status-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 7px 10px;
+  border-bottom: 1px solid #182533;
+  background: #0a121a;
+}
+
+.module-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 9px;
+  font-weight: 600;
+}
+
+.module-status.ok {
+  color: #6ee7b7;
+  background: rgba(16, 185, 129, 0.09);
+  border: 1px solid rgba(16, 185, 129, 0.25);
+}
+
+.module-status.fail {
+  color: #fda4af;
+  background: rgba(244, 63, 94, 0.09);
+  border: 1px solid rgba(244, 63, 94, 0.3);
+}
+
+.cert-viewer {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 205px minmax(0, 1fr);
+  gap: 8px;
+}
+
+.cert-list {
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-right: 3px;
+}
+
+.cert-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  width: 100%;
+  padding: 5px 6px;
+  border-radius: 6px;
+  border: 1px solid #1a2838;
+  background: #0e1722;
+  color: #d6e6f7;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cert-item:hover {
+  border-color: #2c435b;
+}
+
+.cert-item.active {
+  border-color: rgba(76, 201, 240, 0.45);
+  background: rgba(76, 201, 240, 0.08);
+}
+
+.cert-item-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1px;
+}
+
+.cert-item-main b {
+  font-size: 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cert-item-main small {
+  font-size: 8.5px;
+  color: #71879e;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cert-detail {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid #1d2d3f;
+  border-radius: 8px;
+  background: #0b131c;
+  padding: 9px 10px;
+}
+
+.cert-detail-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 5px;
+}
+
+.cert-detail-head b {
+  color: #e1efff;
+  font-size: 11.5px;
+}
+
+.cert-detail-head code {
+  color: #8fb4d9;
+  font-size: 9.5px;
+  margin-left: auto;
+}
+
+.cert-desc {
+  color: #8fa5bc;
+  font-size: 10.5px;
+  margin-bottom: 8px;
+}
+
+.cert-detail pre {
+  margin: 0 0 8px;
+  padding: 7px 8px;
+  border-radius: 6px;
+  border: 1px solid #192939;
+  background: #071019;
+  color: #b5cae0;
+  font-size: 9.5px;
+  white-space: pre-wrap;
+  max-height: 180px;
+  overflow: auto;
+}
+
+.tcb-panel {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tcb-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.tcb-card {
+  padding: 8px 9px;
+  border-radius: 8px;
+  border: 1px solid #1d2e40;
+  background: #0d1621;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.tcb-card b {
+  color: #dcecff;
+  font-size: 10.5px;
+  word-break: break-word;
+}
+
+.tcb-card span {
+  color: #8ea4bb;
+  font-size: 10px;
+}
+
+.tcb-actions {
+  display: flex;
+  gap: 7px;
+}
+
+.tcb-note {
+  padding: 8px 9px;
+  border-radius: 7px;
+  border: 1px dashed #283b50;
+  color: #7f95ac;
+  font-size: 10px;
+}
+
+.tcb-note code {
+  color: #9ecbff;
+}

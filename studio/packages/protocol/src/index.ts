@@ -49,12 +49,19 @@ export interface ModelFile {
   group: string;
 }
 
+export interface ModuleStatus {
+  name: string;
+  ok: boolean;
+}
+
 export interface VerifyResult {
   ok: boolean;
   exitCode: number | null;
   stdout: string;
   stderr: string;
   elapsedMs: number;
+  targetModules: string[];
+  moduleStatuses: ModuleStatus[];
 }
 
 export interface WorkspaceInfo {
@@ -69,6 +76,39 @@ export interface CheckCertResult {
   exitCode: number | null;
   output: string;
   elapsedMs: number;
+  certificateJson: string | null;
+}
+
+export interface AxiomAuditResult {
+  ok: boolean;
+  exitCode: number | null;
+  output: string;
+  elapsedMs: number;
+}
+
+export interface CertificateClaim {
+  kind: string;
+  name: string;
+  theorem: string;
+  description: string;
+  payload: unknown;
+  lean: string;
+}
+
+export interface CertificateModule {
+  name: string;
+  module: string;
+  init: number[];
+  claims: CertificateClaim[];
+}
+
+export interface CertDocument {
+  schema: string;
+  network: string;
+  species: string[];
+  reactions: unknown[];
+  scenarios: number[][];
+  modules: CertificateModule[];
 }
 
 export interface ReleaseAsset {

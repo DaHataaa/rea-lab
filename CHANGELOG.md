@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.9.0 — 2026-12-24
+
+- **Proof Inspector 2.0**: per-claim status icons (verified / failed / stale /
+  pending), parsed Lean module status list (`targetModules`, `moduleStatuses`),
+  tabs **Результат / Сертификаты / TCB**.
+- **Certificate Viewer**: Studio parses `rea-cert/1` from Certify, lists every
+  claim certificate, shows kind/name/theorem/description, JSON payload and
+  generated Lean code; independent `check-cert` status attached.
+- **TCB / Trust panel**: Lean toolchain version, last Verify and check-cert
+  results, axiom audit button (`scripts/check_axioms.py`) with output, and TCB
+  explanation.
+- Bridge exposes `certificateJson` and `axiom_audit`; tests cover structured
+  verify report and certificate JSON round-trip.
+- Version bump 0.9.0, docs, packaged release.
+
 ## 0.8.0 — 2026-12-24
 
 - **State Space Explorer**: Rust `rea-engine` now parses full CRN models

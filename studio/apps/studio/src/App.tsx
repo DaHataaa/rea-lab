@@ -3,6 +3,9 @@ import Editor, { type Monaco, type OnMount } from "@monaco-editor/react";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import type {
+  AxiomAuditResult,
+  CertDocument,
+  CertificateClaim,
   CheckCertResult,
   DownloadResult,
   ModelFile,
@@ -59,7 +62,13 @@ import "./App.css";
 
 type Panel = "graph" | "state" | "proof" | "time";
 type Busy = "verify" | "certify" | null;
+type ProofTab = "result" | "certs" | "tcb";
 type EditorInstance = Parameters<OnMount>[0];
+
+interface CertEntry {
+  module: string;
+  claim: CertificateClaim;
+}
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -118,6 +127,11 @@ function App() {
   const [spaceCap, setSpaceCap] = useState(2000);
   const [initIndex, setInitIndex] = useState(0);
   const [selectedState, setSelectedState] = useState<number | null>(null);
+  const [proofTab, setProofTab] = useState<ProofTab>("result");
+  const [certDoc, setCertDoc] = useState<CertDocument | null>(null);
+  const [selectedCert, setSelectedCert] = useState<CertEntry | null>(null);
+  const [axiomResult, setAxiomResult] = useState<AxiomAuditResult | null>(null);
+  const [axiomBusy, setAxiomBusy] = useState(false);
   const toastTimer = useRef<number | null>(null);
   const editorRef = useRef<EditorInstance | null>(null);
   const monacoRef = useRef<Monaco | null>(null);
@@ -220,6 +234,10 @@ function App() {
         setSelectedState(null);
         setInitIndex(0);
         setSpaceError("");
+        setCertDoc(null);
+        setSelectedCert(null);
+        setAxiomResult(null);
+        setProofTab("result");
         setPanel("graph");
       } catch (error) {
         notify(`Ошибка открытия: ${String(error)}`);
@@ -382,6 +400,7 @@ function App() {
     if (dirty && !(await saveCurrent())) return;
     setBusy("verify");
     setPanel("proof");
+    setProofTab("result");
     setVerify(null);
     try {
       const result = await invoke<VerifyResult>("verify_model", { path: selectedPath });
@@ -399,10 +418,30 @@ function App() {
     if (dirty && !(await saveCurrent())) return;
     setBusy("certify");
     setPanel("proof");
+    setProofTab("certs");
     setCertify(null);
     try {
       const result = await invoke<CheckCertResult>("certify_model", { path: selectedPath });
       setCertify(result);
+      if (result.certificateJson) {
+        try {
+          const parsed = JSON.parse(result.certificateJson) as CertDocument;
+          setCertDoc(parsed);
+          const entries: CertEntry[] = [];
+          for (const mod of parsed.modules ?? []) {
+            for (const claim of mod.claims ?? []) {
+              entries.push({ module: mod.name, claim });
+            }
+          }
+          setSelectedCert(entries[0] ?? null);
+        } catch {
+          setCertDoc(null);
+          setSelectedCert(null);
+        }
+      } else {
+        setCertDoc(null);
+        setSelectedCert(null);
+      }
       notify(result.ok ? "rea-cert/1 проверен независимо" : "Независимая проверка не прошла");
     } catch (error) {
       notify(`Ошибка certify: ${String(error)}`);
@@ -410,6 +449,25 @@ function App() {
       setBusy(null);
     }
   }, [dirty, notify, saveCurrent, selectedPath]);
+
+  const runAxiomAudit = useCallback(async () => {
+    setAxiomBusy(true);
+    setProofTab("tcb");
+    try {
+      const result = await invoke<AxiomAuditResult>("axiom_audit");
+      setAxiomResult(result);
+      notify(result.ok ? "Аудит аксиом: sorryAx не найден" : "Аудит аксиом не прошёл");
+    } catch (error) {
+      setAxiomResult({
+        ok: false,
+        exitCode: null,
+        output: String(error),
+        elapsedMs: 0,
+      });
+    } finally {
+      setAxiomBusy(false);
+    }
+  }, [notify]);
 
   const goToLine = useCallback((line: number) => {
     const editor = editorRef.current;
@@ -493,6 +551,22 @@ function App() {
     space && selectedState !== null
       ? space.states.find((s) => s.id === selectedState) ?? null
       : null;
+  const certEntries = useMemo<CertEntry[]>(() => {
+    const out: CertEntry[] = [];
+    for (const mod of certDoc?.modules ?? []) {
+      for (const claim of mod.claims ?? []) {
+        out.push({ module: mod.name, claim });
+      }
+    }
+    return out;
+  }, [certDoc]);
+  const claimStatus: "stale" | "verified" | "failed" | "pending" = dirty
+    ? "stale"
+    : verify
+      ? verify.ok
+        ? "verified"
+        : "failed"
+      : "pending";
 
   return (
     <div className="studio">
@@ -889,7 +963,28 @@ function App() {
                         >
                           <HelpCircle size={12} />
                         </button>
-                        <Circle size={8} className="claim-pending" fill="currentColor" strokeWidth={0} />
+                        <span
+                          className={`claim-status ${claimStatus}`}
+                          title={
+                            claimStatus === "verified"
+                              ? "Проверено ядром Lean"
+                              : claimStatus === "failed"
+                                ? "Lean отклонил доказательство"
+                                : claimStatus === "stale"
+                                  ? "Модель изменена — перепроверьте"
+                                  : "Ещё не проверялось"
+                          }
+                        >
+                          {claimStatus === "verified" ? (
+                            <CheckCircle2 size={13} />
+                          ) : claimStatus === "failed" ? (
+                            <XCircle size={13} />
+                          ) : claimStatus === "stale" ? (
+                            <AlertTriangle size={13} />
+                          ) : (
+                            <Circle size={9} fill="currentColor" strokeWidth={0} />
+                          )}
+                        </span>
                       </div>
                     ))}
                   </div>
@@ -913,35 +1008,195 @@ function App() {
                       </button>
                     </div>
 
-                    {!verify && !certify && (
-                      <div className="empty-result">
-                        <Sparkles size={18} />
-                        <p>
-                          Запусти <b>Lean build</b>, чтобы сгенерировать и проверить доказательства,
-                          или <b>Certify</b>, чтобы экспортировать JSON и прогнать независимый чекер.
-                        </p>
-                      </div>
+                    <div className="proof-tabs">
+                      <button
+                        className={`proof-tab ${proofTab === "result" ? "active" : ""}`}
+                        onClick={() => setProofTab("result")}
+                      >
+                        <Terminal size={13} /> Результат
+                      </button>
+                      <button
+                        className={`proof-tab ${proofTab === "certs" ? "active" : ""}`}
+                        onClick={() => setProofTab("certs")}
+                      >
+                        <BadgeCheck size={13} /> Сертификаты
+                        {certDoc && <span className="count-badge">{certEntries.length}</span>}
+                      </button>
+                      <button
+                        className={`proof-tab ${proofTab === "tcb" ? "active" : ""}`}
+                        onClick={() => setProofTab("tcb")}
+                      >
+                        <ShieldCheck size={13} /> TCB / Доверие
+                      </button>
+                    </div>
+
+                    {proofTab === "result" && (
+                      <>
+                        {!verify && (
+                          <div className="empty-result">
+                            <Sparkles size={18} />
+                            <p>
+                              Запусти <b>Lean build</b>, чтобы сгенерировать и проверить
+                              доказательства, или <b>Certify</b>, чтобы экспортировать JSON и
+                              прогнать независимый чекер.
+                            </p>
+                          </div>
+                        )}
+                        {verify && (
+                          <div className={`result-card ${verify.ok ? "ok" : "fail"}`}>
+                            <div className="result-head">
+                              {verify.ok ? <CheckCircle2 size={16} /> : <XCircle size={16} />}
+                              <b>{verify.ok ? "Lean принял доказательства" : "Lean отклонил"}</b>
+                              <span className="result-time">{verify.elapsedMs} ms</span>
+                            </div>
+                            {verify.moduleStatuses.length > 0 && (
+                              <div className="module-status-list">
+                                {verify.moduleStatuses.map((mod) => (
+                                  <span
+                                    className={`module-status ${mod.ok ? "ok" : "fail"}`}
+                                    key={mod.name}
+                                  >
+                                    {mod.ok ? <CheckCircle2 size={11} /> : <XCircle size={11} />}
+                                    {mod.name}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                            <pre>{verify.stdout}{verify.stderr}</pre>
+                          </div>
+                        )}
+                      </>
                     )}
 
-                    {verify && (
-                      <div className={`result-card ${verify.ok ? "ok" : "fail"}`}>
-                        <div className="result-head">
-                          {verify.ok ? <CheckCircle2 size={16} /> : <XCircle size={16} />}
-                          <b>{verify.ok ? "Lean принял доказательства" : "Lean отклонил"}</b>
-                          <span className="result-time">{verify.elapsedMs} ms</span>
-                        </div>
-                        <pre>{verify.stdout}{verify.stderr}</pre>
-                      </div>
+                    {proofTab === "certs" && (
+                      <>
+                        {certify && (
+                          <div className={`result-card ${certify.ok ? "ok" : "fail"}`}>
+                            <div className="result-head">
+                              {certify.ok ? <CheckCircle2 size={16} /> : <XCircle size={16} />}
+                              <b>{certify.ok ? "rea-cert/1 проверен независимо" : "Ошибка check-cert"}</b>
+                              <span className="result-time">{certify.elapsedMs} ms</span>
+                            </div>
+                            <pre>{certify.output}</pre>
+                          </div>
+                        )}
+                        {!certify && (
+                          <div className="empty-result">
+                            <BadgeCheck size={18} />
+                            <p>
+                              Нажми <b>Certify</b>: Studio экспортирует <code>rea-cert/1</code>,
+                              проверит его независимым <code>check-cert</code> и покажет payload и
+                              Lean-код каждого сертификата.
+                            </p>
+                          </div>
+                        )}
+                        {certDoc && (
+                          <div className="cert-viewer">
+                            <div className="cert-list">
+                              {certEntries.map((entry, idx) => (
+                                <button
+                                  key={`${entry.module}-${entry.claim.theorem}-${idx}`}
+                                  className={`cert-item ${
+                                    selectedCert?.module === entry.module &&
+                                    selectedCert?.claim.theorem === entry.claim.theorem
+                                      ? "active"
+                                      : ""
+                                  }`}
+                                  onClick={() => setSelectedCert(entry)}
+                                >
+                                  <span className="kind-badge">{entry.claim.kind}</span>
+                                  <span className="cert-item-main">
+                                    <b>{entry.claim.name}</b>
+                                    <small>{entry.claim.theorem}</small>
+                                  </span>
+                                </button>
+                              ))}
+                            </div>
+                            {selectedCert && (
+                              <div className="cert-detail">
+                                <div className="cert-detail-head">
+                                  <span className="kind-badge">{selectedCert.claim.kind}</span>
+                                  <b>{selectedCert.claim.name}</b>
+                                  <code>{selectedCert.claim.theorem}</code>
+                                </div>
+                                <div className="cert-desc">{selectedCert.claim.description}</div>
+                                <div className="section-kicker">Payload</div>
+                                <pre>{JSON.stringify(selectedCert.claim.payload, null, 2)}</pre>
+                                <div className="section-kicker">Lean</div>
+                                <pre>{selectedCert.claim.lean}</pre>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </>
                     )}
 
-                    {certify && (
-                      <div className={`result-card ${certify.ok ? "ok" : "fail"}`}>
-                        <div className="result-head">
-                          {certify.ok ? <CheckCircle2 size={16} /> : <XCircle size={16} />}
-                          <b>{certify.ok ? "rea-cert/1 проверен независимо" : "Ошибка check-cert"}</b>
-                          <span className="result-time">{certify.elapsedMs} ms</span>
+                    {proofTab === "tcb" && (
+                      <div className="tcb-panel">
+                        <div className="tcb-grid">
+                          <div className="tcb-card">
+                            <div className="update-label">Lean toolchain</div>
+                            <b>{workspace?.leanVersion ?? "не найден"}</b>
+                          </div>
+                          <div className="tcb-card">
+                            <div className="update-label">Trusted base</div>
+                            <span>Lean kernel + Rea/Semantics.lean + стандартные аксиомы</span>
+                          </div>
+                          <div className="tcb-card">
+                            <div className="update-label">Последний Verify</div>
+                            <b>
+                              {verify
+                                ? verify.ok
+                                  ? `OK · ${verify.elapsedMs} ms`
+                                  : "FAIL"
+                                : "не запускался"}
+                            </b>
+                          </div>
+                          <div className="tcb-card">
+                            <div className="update-label">rea-cert/1 check-cert</div>
+                            <b>
+                              {certify
+                                ? certify.ok
+                                  ? `OK · ${certify.elapsedMs} ms`
+                                  : "FAIL"
+                                : "не запускался"}
+                            </b>
+                          </div>
                         </div>
-                        <pre>{certify.output}</pre>
+                        <div className="tcb-actions">
+                          <button
+                            className="btn"
+                            onClick={() => void runAxiomAudit()}
+                            disabled={axiomBusy}
+                          >
+                            {axiomBusy ? (
+                              <Loader2 size={14} className="spin" />
+                            ) : (
+                              <ShieldCheck size={14} />
+                            )}
+                            Проверить аксиомы (sorryAx)
+                          </button>
+                        </div>
+                        {axiomResult && (
+                          <div className={`result-card ${axiomResult.ok ? "ok" : "fail"}`}>
+                            <div className="result-head">
+                              {axiomResult.ok ? (
+                                <CheckCircle2 size={16} />
+                              ) : (
+                                <XCircle size={16} />
+                              )}
+                              <b>{axiomResult.ok ? "Аудит аксиом пройден" : "Аудит аксиом не прошёл"}</b>
+                              <span className="result-time">{axiomResult.elapsedMs} ms</span>
+                            </div>
+                            <pre>{axiomResult.output}</pre>
+                          </div>
+                        )}
+                        <div className="tcb-note">
+                          Доказанной считается только теорема, принятая ядром Lean. Парсер,
+                          Rust-движок, симуляция и UI недоверенные; независимый{" "}
+                          <code>check-cert</code> — дополнительный контроль генератора, а не
+                          замена Lean.
+                        </div>
                       </div>
                     )}
                   </div>

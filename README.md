@@ -861,8 +861,9 @@ JupyterLab удобен для ноутбуков, но не является ID
   вставки шаблона; контекстный `?` у каждого утверждения;
 - **Monaco Intelligence** — автодополнение keywords/шаблонов/видов/реакций,
   hover-карточки и inline-маркеры диагностики;
-- **Proof Inspector**: `Verify` запускает Lean-сборку, `Certify` — `rea-cert/1` +
-  независимый `check-cert`;
+- **Proof Inspector 2.0**: `Verify` даёт статусы по утверждениям и модулям,
+  `Certify` — `rea-cert/1` + независимый `check-cert`; вкладки **Результат /
+  Сертификаты (payload + Lean) / TCB** с аудитом аксиом и границей доверия;
 - **Центр обновлений**: автопроверка GitHub Releases при запуске, badge
   `Update vX.Y.Z`, скачивание ассета внутри приложения в `Downloads` и запуск
   установщика; **Time Lab** — Gillespie preview через `rea_lang sim`;
@@ -874,7 +875,7 @@ JupyterLab удобен для ноутбуков, но не является ID
 
 Подробности запуска, установленного окружения и локального GNU/LLVM workaround —
 в [`studio/README.md`](studio/README.md). Актуальный упакованный релиз:
-[Rea Studio v0.8.0](https://github.com/DaHataaa/rea-lab/releases/tag/v0.8.0)
+[Rea Studio v0.9.0](https://github.com/DaHataaa/rea-lab/releases/tag/v0.9.0)
 (MSI, NSIS setup, portable zip + встроенный центр обновлений).
 
 ---

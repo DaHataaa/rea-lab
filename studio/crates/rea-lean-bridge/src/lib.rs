@@ -11,6 +11,13 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Instant;
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ModuleStatus {
+    pub name: String,
+    pub ok: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VerifyResult {
@@ -19,6 +26,8 @@ pub struct VerifyResult {
     pub stdout: String,
     pub stderr: String,
     pub elapsed_ms: u128,
+    pub target_modules: Vec<String>,
+    pub module_statuses: Vec<ModuleStatus>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -28,6 +37,54 @@ pub struct CheckCertResult {
     pub exit_code: Option<i32>,
     pub output: String,
     pub elapsed_ms: u128,
+    pub certificate_json: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AxiomAuditResult {
+    pub ok: bool,
+    pub exit_code: Option<i32>,
+    pub output: String,
+    pub elapsed_ms: u128,
+}
+
+fn parse_verify_report(stdout: &str, overall_ok: bool) -> (Vec<String>, Vec<ModuleStatus>) {
+    let mut targets: Vec<String> = Vec::new();
+    let mut statuses: Vec<ModuleStatus> = Vec::new();
+    for raw in stdout.lines() {
+        let line = raw.trim();
+        if line.starts_with('[') {
+            if let Some(pos) = line.find("] Rea/Generated/") {
+                let name = line[1..pos].trim().to_string();
+                if !name.is_empty() && !targets.contains(&name) {
+                    targets.push(name);
+                }
+            }
+        }
+        if let Some(pos) = line.find("Rea.Generated.") {
+            let rest = &line[pos + "Rea.Generated.".len()..];
+            if let Some(stripped) = rest.strip_suffix(": ok") {
+                let name = stripped.trim().to_string();
+                if !name.is_empty() && !statuses.iter().any(|s| s.name == name) {
+                    statuses.push(ModuleStatus { name, ok: true });
+                }
+            } else if line.starts_with("Lean НЕ принял Rea.Generated.") {
+                let name = rest.trim().trim_end_matches(':').to_string();
+                if !name.is_empty() && !statuses.iter().any(|s| s.name == name) {
+                    statuses.push(ModuleStatus { name, ok: false });
+                }
+            }
+        }
+    }
+    if overall_ok {
+        for name in &targets {
+            if !statuses.iter().any(|s| &s.name == name) {
+                statuses.push(ModuleStatus { name: name.clone(), ok: true });
+            }
+        }
+    }
+    (targets, statuses)
 }
 
 /// Walk up from `start` until a directory containing `Rea/Semantics.lean`
@@ -87,18 +144,56 @@ pub fn verify_model(root: &Path, path: &Path, cap: Option<u32>) -> VerifyResult 
         cmd.arg("--cap").arg(cap.to_string());
     }
     match cmd.output() {
-        Ok(out) => VerifyResult {
-            ok: out.status.success(),
-            exit_code: out.status.code(),
-            stdout: String::from_utf8_lossy(&out.stdout).to_string(),
-            stderr: String::from_utf8_lossy(&out.stderr).to_string(),
-            elapsed_ms: started.elapsed().as_millis(),
-        },
+        Ok(out) => {
+            let ok = out.status.success();
+            let stdout = String::from_utf8_lossy(&out.stdout).to_string();
+            let stderr = String::from_utf8_lossy(&out.stderr).to_string();
+            let (target_modules, module_statuses) = parse_verify_report(&stdout, ok);
+            VerifyResult {
+                ok,
+                exit_code: out.status.code(),
+                stdout,
+                stderr,
+                elapsed_ms: started.elapsed().as_millis(),
+                target_modules,
+                module_statuses,
+            }
+        }
         Err(err) => VerifyResult {
             ok: false,
             exit_code: None,
             stdout: String::new(),
             stderr: format!("не удалось запустить python: {err}"),
+            elapsed_ms: started.elapsed().as_millis(),
+            target_modules: Vec::new(),
+            module_statuses: Vec::new(),
+        },
+    }
+}
+
+/// Run the axiom audit and capture its output for the Trust/TCB panel.
+pub fn axiom_audit(root: &Path) -> AxiomAuditResult {
+    let started = Instant::now();
+    let output = Command::new(python_command())
+        .current_dir(root)
+        .arg("scripts/check_axioms.py")
+        .env("PYTHONUTF8", "1")
+        .output();
+    match output {
+        Ok(out) => AxiomAuditResult {
+            ok: out.status.success(),
+            exit_code: out.status.code(),
+            output: format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            ),
+            elapsed_ms: started.elapsed().as_millis(),
+        },
+        Err(err) => AxiomAuditResult {
+            ok: false,
+            exit_code: None,
+            output: format!("не удалось запустить аудит аксиом: {err}"),
             elapsed_ms: started.elapsed().as_millis(),
         },
     }
@@ -137,6 +232,7 @@ pub fn certify_and_check(root: &Path, path: &Path, cap: Option<u32>) -> CheckCer
                 exit_code: None,
                 output: format!("не удалось запустить certify: {err}"),
                 elapsed_ms: started.elapsed().as_millis(),
+                certificate_json: None,
             }
         }
     };
@@ -151,8 +247,10 @@ pub fn certify_and_check(root: &Path, path: &Path, cap: Option<u32>) -> CheckCer
                 String::from_utf8_lossy(&first.stderr)
             ),
             elapsed_ms: started.elapsed().as_millis(),
+            certificate_json: None,
         };
     }
+    let certificate_json = std::fs::read_to_string(&tmp).ok();
     let check = Command::new(python_command())
         .current_dir(root)
         .args(["-m", "rea_lang", "check-cert"])
@@ -170,12 +268,14 @@ pub fn certify_and_check(root: &Path, path: &Path, cap: Option<u32>) -> CheckCer
                 String::from_utf8_lossy(&out.stderr)
             ),
             elapsed_ms: started.elapsed().as_millis(),
+            certificate_json,
         },
         Err(err) => CheckCertResult {
             ok: false,
             exit_code: None,
             output: format!("не удалось запустить check-cert: {err}"),
             elapsed_ms: started.elapsed().as_millis(),
+            certificate_json,
         },
     }
 }
