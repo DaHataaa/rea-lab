@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import glob
+import json
 import os
 import shutil
 import subprocess
@@ -23,7 +24,8 @@ from .analysis import (
 )
 from .ast import Network
 from .errors import ReaError
-from .lean_emit import emit_lean
+from .export import certificate_document
+from .lean_emit import emit_all_lean, emit_lean
 from .parser import parse_file
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -228,7 +230,7 @@ def cmd_build(files: list[str], cap: int, verify: bool) -> int:
                     f"имена сетей должны быть уникальны (они задают имена Lean-модулей)"
                 )
             seen_names[net.name] = path
-            emitted.append(emit_lean(net, cap=cap))
+            emitted.extend(emit_all_lean(net, cap=cap))
         except ReaError as e:
             print(f"ОШИБКА: {e}", file=sys.stderr)
             errors += 1
@@ -289,6 +291,11 @@ def build_arg_parser() -> argparse.ArgumentParser:
     s.add_argument("--steps", type=int, default=15)
     s.add_argument("--seed", type=int, default=None)
 
+    c = sub.add_parser("certify", help="экспортировать сертификаты в JSON (rea-cert/1)")
+    c.add_argument("file")
+    c.add_argument("-o", "--output", default=None, help="файл JSON (по умолчанию stdout)")
+    c.add_argument("--cap", type=int, default=20000)
+
     b = sub.add_parser("build", help="сгенерировать Lean-доказательства и проверить их через lake build")
     b.add_argument("files", nargs="+", help="файлы .rea или шаблоны вроде examples/*.rea")
     b.add_argument("--cap", type=int, default=20000)
@@ -311,6 +318,17 @@ def main(argv: list[str] | None = None) -> int:
         if args.cmd == "sim":
             net = parse_file(args.file)
             return cmd_sim(net, args.steps, args.seed)
+        if args.cmd == "certify":
+            net = parse_file(args.file)
+            doc = certificate_document(net, cap=args.cap)
+            text = json.dumps(doc, ensure_ascii=False, indent=2)
+            if args.output:
+                with open(args.output, "w", encoding="utf-8", newline="\n") as f:
+                    f.write(text + "\n")
+                print(f"Записано: {args.output} (схема {doc['schema']}, модулей {len(doc['modules'])})")
+            else:
+                print(text)
+            return 0
         if args.cmd == "build":
             return cmd_build(args.files, args.cap, not args.no_verify)
     except ReaError as e:

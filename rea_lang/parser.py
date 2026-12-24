@@ -76,7 +76,7 @@ class _Parser:
         self.species: list[str] = []
         self.species_index: dict[str, int] = {}
         self.init: list[int] | None = None
-        self.init_assigned: set[str] = set()
+        self.inits: list[list[int]] = []
         self.seen_species = False
 
         self.reactions: list[Reaction] = []
@@ -470,20 +470,23 @@ class _Parser:
         self.seen_species = True
 
     def statement_init(self, content: str, lineno: int) -> None:
+        """Each `init` line defines one scenario (a complete initial state)."""
         m = _INIT_RE.match(content)
         if not m:
             raise self.err(lineno, "ожидается 'init A = 2, B = 0'")
-        assert self.init is not None
+        scenario = [0] * len(self.species)
+        assigned: set[str] = set()
         for part in m.group(1).split(","):
             part = part.strip()
             im = _INIT_ITEM_RE.match(part)
             if not im:
                 raise self.err(lineno, f"не понимаю присваивание '{part}'; ожидается 'A = 2'")
             name, value = im.group(1), int(im.group(2))
-            if name in self.init_assigned:
-                raise self.err(lineno, f"начальное значение вида '{name}' уже задано")
-            self.init_assigned.add(name)
-            self.init[self.species_id(name, lineno)] = value
+            if name in assigned:
+                raise self.err(lineno, f"начальное значение вида '{name}' уже задано в этом init")
+            assigned.add(name)
+            scenario[self.species_id(name, lineno)] = value
+        self.inits.append(scenario)
 
     def parse_when_guards(self, text: str, lineno: int, what: str) -> list[tuple[tuple[int, ...], int]]:
         """Parse `when` clauses: comma-separated linear comparisons, all must hold.
@@ -783,21 +786,30 @@ class _Parser:
             raise ReaError("в файле нет строки 'species ...'", path=self.path)
         if not self.reactions:
             raise ReaError("в сети должна быть хотя бы одна реакция 'reaction ...'", path=self.path)
-        assert self.init is not None
-
+        scenarios = self.inits if self.inits else [[0] * len(self.species)]
         net = Network(
             name=self.net_name,
             species=list(self.species),
-            init=list(self.init),
+            init=list(scenarios[0]),
             reactions=list(self.reactions),
             claims=list(self.claims),
             source_path=self.path,
+            extra_inits=[list(s) for s in scenarios[1:]],
         )
 
-        # Semantic validation needs the final initial state, so run it after parsing.
+        # Semantic validation runs independently for every initial-state scenario.
         from .analysis import validate_network
 
-        validate_network(net)
+        for scenario in scenarios:
+            copy = Network(
+                name=net.name,
+                species=net.species,
+                init=list(scenario),
+                reactions=net.reactions,
+                claims=net.claims,
+                source_path=net.source_path,
+            )
+            validate_network(copy)
         return net
 
 

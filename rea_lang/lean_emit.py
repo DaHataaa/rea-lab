@@ -1455,3 +1455,29 @@ def emit_lean(net: Network, cap: int = 20000, source_display: str | None = None)
     module = f"Rea.Generated.{net.name}"
     filename = f"Rea/Generated/{net.name}.lean"
     return Emitted(net, module, filename, code, certs)
+
+
+def emit_all_lean(net: Network, cap: int = 20000) -> list[Emitted]:
+    """Emit one module per initial-state scenario.
+
+    A network with a single `init` line produces one module exactly as before.
+    Every additional `init` line becomes an independent scenario: the same
+    claims are proved for each initial state in a separate Lean module
+    (`<Name>_s1`, `<Name>_s2`, ...), sharing the same reaction graph.
+    """
+    scenarios = net.scenarios
+    if len(scenarios) <= 1:
+        return [emit_lean(net, cap=cap)]
+    out: list[Emitted] = []
+    for i, scenario in enumerate(scenarios, start=1):
+        clone = Network(
+            name=f"{net.name}_s{i}",
+            species=list(net.species),
+            init=list(scenario),
+            reactions=list(net.reactions),
+            claims=list(net.claims),
+            source_path=net.source_path,
+        )
+        src = f"{net.source_path or net.name} [scenario {i}/{len(scenarios)}]"
+        out.append(emit_lean(clone, cap=cap, source_display=src))
+    return out

@@ -29,6 +29,10 @@ import Rea.Generated.CorpusRev05
 import Rea.Generated.Guarded
 import Rea.Generated.Inhibit
 import Rea.Generated.Mutex
+import Rea.Generated.NandAll_s1
+import Rea.Generated.NandAll_s2
+import Rea.Generated.NandAll_s3
+import Rea.Generated.NandAll_s4
 import Rea.Generated.NandGate
 import Rea.Generated.Siphon
 import Rea.Generated.Switch

@@ -84,6 +84,11 @@ class Network:
     reactions: list[Reaction]
     claims: list[Claim] = field(default_factory=list)
     source_path: str | None = None
+    extra_inits: list[list[int]] = field(default_factory=list)
+
+    @property
+    def scenarios(self) -> list[list[int]]:
+        return [self.init] + [list(s) for s in self.extra_inits]
 
     @property
     def n(self) -> int:

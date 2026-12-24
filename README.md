@@ -12,11 +12,11 @@
 
 **Проверено ядром Lean (текущее состояние):**
 
-- **35 сетей**: 11 учебных примеров + 24 сети корпуса (вентили, обратимые walk-сети,
-  масс-сохраняющие и случайные CRN, в том числе с пороговыми ингибиторами `unless ... >= k`,
-  общими линейными guard-условиями `when`, нелинейной завершаемостью, неизбежной
-  достижимостью и бесконечными пространствами состояний);
-- **467 утверждений** (`check ...`) всех **22 видов**, **915 сгенерированных теорем**
+- **36 исходных сетей**: 12 учебных примеров + 24 сети корпуса (вентили, обратимые
+  walk-сети, масс-сохраняющие и случайные CRN; пороговые ингибиторы `unless`, общие
+  линейные guard-условия `when`, несколько начальных сценариев, нелинейная завершаемость,
+  неизбежная достижимость, бесконечные пространства состояний) → **39 Lean-модулей**;
+- **499 утверждений** (`check ...`) всех **22 видов**, **987 сгенерированных теорем**
   (с учётом вспомогательных), **0 `sorryAx`** (см. `scripts/check_axioms.py`);
 - **нативное ядро** `rea-core 0.4`: BFS на 176 851 состоянии — **5.15 с** (Python) против
   **0.356 с** (C + ассемблер + ctypes), ускорение **≈14.5x**; результаты побитово совпадают
@@ -115,7 +115,7 @@ check explore states
 |---|---|
 | `network Имя` | имя сети = имя Lean-модуля `Rea.Generated.Имя`; первая строка файла |
 | `species A, B, C` | виды в фиксированном порядке (он же порядок чисел в состояниях) |
-| `init A = 2, B = 0` | начальные концентрации; не указанные виды равны 0 |
+| `init A = 2, B = 0` | начальные концентрации сценария; не указанные виды равны 0. Несколько строк `init` задают несколько сценариев: для каждого генерируется отдельный Lean-модуль `<Name>_s1`, `<Name>_s2`, … с одними и теми же утверждениями |
 | `reaction [имя] [rate = r]: [k] A + [m] B -> ... [unless ...] [when ...]` | реакция; `unless C` — идёт при `C = 0`; `unless C >= k` — при `C < k`; `unless C > k` — при `C <= k`; `when L <= R, ...` — общие линейные guard-условия (конъюнкция сравнений над линейными комбинациями видов: `when A + B <= 3`); `rate` используется симулятором `sim` |
 | `check invariant имя: выражение = const` | линейный P-инвариант (целые коэффициенты, возможны минусы) |
 | `check bound имя: выражение` | граница из неотрицательного инварианта: если вес вида ≥ 1, его концентрация ≤ значения инварианта в начале |
@@ -221,7 +221,7 @@ not     := "not" not | "(" формула ")" | "true" | "false" | атом
   (без `native_decide`, без `sorry`).
 - **Автономная проверка без Python**: достаточно `Rea/Semantics.lean` и сгенерированных
   `Rea/Generated/*.lean` — они компилируются любым Lean 4.37.1 командой `lake build`.
-  `scripts/check_axioms.py` подтверждает: 915 из 915 теорем, `sorryAx` отсутствует.
+  `scripts/check_axioms.py` подтверждает: 987 из 987 теорем, `sorryAx` отсутствует.
 - «Безоговорочно» в абсолютном смысле всегда означает доверие ядру Lean и железу. Мы
   минимизируем TCB и явно перечисляем его; C-ядро и язык в него не входят. Направление
   дальнейшей работы — независимый маленький сертификатный чекер или формальная верификация
@@ -316,7 +316,7 @@ python scripts/gen_corpus.py
 
 ---
 
-## 4. Учебные примеры (`examples/`, 105 утверждений)
+## 4. Учебные примеры (`examples/`, 12 сетей, 137 утверждений в 15 Lean-модулях)
 
 | Файл | Сеть | Что доказано ядром Lean |
 |---|---|---|
@@ -331,6 +331,7 @@ python scripts/gen_corpus.py
 | `threshold.rea` | `r: A -> B + C unless C >= 2`, старт `A=3` | 12 утверждений: **пороговый ингибитор**; ранжирование `3A+B+C`; `acyclic`; `always C<=2`, `C=2 => B=2`, `A<=3`; `reachable-if B=2 and C=2`; `can-fire r`; `unreachable-if C>=3`; единственный тупик `(1,2,2)`; `converge` к `(1,2,2)`; **`exact`** (полная характеристика 3 состояний); перебор |
 | `unbounded.rea` | `grow: A -> A + B`, старт `A=1` | 5 утверждений: **бесконечное пространство состояний**; инвариант `A=1`; `always A=1`, `always A+B>=1`, `always A=1 => B>=0` доказаны **символьно из инвариантов**, без перебора; `reachable-if B>=3` (свидетель-трасса) |
 | `guard.rea` | `grow: A -> 2 B when A + B <= 3`, старт `A=2, B=0` | 11 утверждений: **общее линейное guard-условие** (сумма видов, не выражается через `unless`); ранжирование `3A+B`; `acyclic`; `always A+B<=4`, `always B<=4`; `reachable-if A=0 and B=4`; `can-fire`; `unreachable-if A+B>=5`; единственный тупик `(0,4)`; `converge`; `exact`; `explore` |
+| `nand_all_inputs.rea` | dual-rail AND-вентиль, 4 сценария `init` (все входы `(x,y) ∈ {0,1}²`) | 8 утверждений × 4 сценария = 32 (модули `NandAll_s1..s4`): инвариант чётности; `always zT+zF<=1`, `not (zT=1 and zF=1)`; `reachable-if zT+zF>=1`; `acyclic`; `converge auto -> zT+zF=1`; `exact`; `explore` |
 
 ---
 
@@ -356,27 +357,27 @@ python scripts/gen_corpus.py
 реакции, `dead-reaction` для первой мёртвой, если она есть) и `exact` для сетей с ≤ 8
 достижимыми состояниями.
 
-Итого по всему проекту (**35 сетей, 467 утверждений**):
+Итого по всему проекту (**36 исходных сетей, 39 Lean-модулей, 499 утверждений**):
 
 | Вид `check` | Кол-во | | Вид `check` | Кол-во |
 |---|---:|---|---|---:|
-| `invariant` | 41 | | `unique-deadlock` | 21 |
-| `bound` | 30 | | `converge` | 5 |
-| `always` | 67 | | `inevitable` | 3 |
-| `explore` | 32 | | `leads-to` | 2 |
+| `invariant` | 45 | | `unique-deadlock` | 21 |
+| `bound` | 30 | | `converge` | 9 |
+| `always` | 75 | | `inevitable` | 3 |
+| `explore` | 36 | | `leads-to` | 2 |
 | `reachable` | 31 | | `reversible` | 1 |
-| `ranking` | 18 | | `reachable-if` | 30 |
+| `ranking` | 18 | | `reachable-if` | 34 |
 | `unreachable` | 30 | | `unreachable-if` | 4 |
-| `acyclic` | 16 | | `trap` | 30 |
+| `acyclic` | 20 | | `trap` | 30 |
 | `cycle` | 12 | | `siphon` | 18 |
-| `exact` | 20 | | `deadlock-free` | 10 |
+| `exact` | 24 | | `deadlock-free` | 10 |
 | `can-fire` | 28 | | `dead-reaction` | 18 |
 
-Сгенерировано **35 Lean-модулей**, **915 теорем** (основные + вспомогательные
+Сгенерировано **39 Lean-модулей**, **987 теорем** (основные + вспомогательные
 `isSiphon_*`, `isRanking_*`, `closed_*`, `trace_*_ok`, `unique_*`, `isRanked_*`,
 `hcycle_*`, `isInevitableRank_*`, `inevitable_of_tableOutside`, `table_*_ok`,
 `lookupTrace`, `reachable_of_mem_table`, `reaches_of_mem_table` и т.п.);
-все 915 проверены `lake build`, ни одна не зависит от `sorryAx`.
+все 987 проверены `lake build`, ни одна не зависит от `sorryAx`.
 
 ---
 
@@ -389,7 +390,7 @@ rea-lab/
 ├── lakefile.toml, Rea.lean
 ├── Rea/
 │   ├── Semantics.lean              семантика CRN (пороговые ингибиторы) и теоремы-сертификаты
-│   └── Generated/                  35 сгенерированных модулей + All.lean
+│   └── Generated/                  39 сгенерированных модулей + All.lean
 ├── rea_lang/
 │   ├── ast.py, parser.py           AST, парсер DSL, булевы формулы, unless
 │   ├── analysis.py                 семантика, BFS (native/Python), RREF, сифоны,
@@ -401,7 +402,7 @@ rea-lab/
 │   ├── rea_core.h, rea_core.c      BFS, хеш-таблица, трассы, замкнутость, пороги (C99)
 │   ├── rea_kernel.S                x86-64 GAS: rea_enabled_fire (горячий путь)
 │   └── rea_core.dll                собранное ядро (~44 КБ)
-├── examples/*.rea                  11 учебных сетей (105 утверждений)
+├── examples/*.rea                  12 учебных сетей (137 утверждений, 15 Lean-модулей)
 ├── corpus/*.rea                    24 сети корпуса (362 утверждения)
 ├── benchmarks/majority20.rea       стресс-тест: 231 состояние, ~28 с
 ├── scripts/
@@ -412,7 +413,7 @@ rea-lab/
 ├── ci/ci.yml.example               GitHub Actions workflow (скопировать в .github/workflows/ci.yml)
 ├── LICENSE, pyproject.toml         MIT, Python-пакет rea-lab
 └── tests/
-    ├── test_rea_lang.py            42 теста: парсер, формулы, пороги, when-guards, rates, inevitable, auto-ранжирование, leads-to, reversible, exact, can-fire, dead-reaction, граничные случаи, символический always, cycle, корпус, Lean
+    ├── test_rea_lang.py            44 теста: парсер, формулы, пороги, when-guards, rates, multi-init сценарии, certify JSON, inevitable, auto-ранжирование, leads-to, reversible, exact, can-fire, dead-reaction, граничные случаи, символический always, cycle, корпус, Lean
     └── test_native.py              6 тестов кросс-валидации C-ядра против Python
 ```
 
@@ -470,7 +471,11 @@ rea-lab/
   x64 ABI; на других платформах DLL не собирается без адаптации (Python-fallback работает
   везде).
 - Одна инструкция — одна строка; имена только ASCII; виды объявляются до использования;
-  `and`, `or`, `not`, `true`, `false`, `unless` зарезервированы.
+  `and`, `or`, `not`, `true`, `false`, `unless`, `when` зарезервированы.
+- `certify` экспортирует JSON-формат `rea-cert/1` (сеть, сценарии, сертификаты с Lean-текстом);
+  независимый чекер этого формата появится в Заходе 3.
+- Параметрические семейства (`family(n)`, доказательства для всех `n`) пока не реализованы;
+  несколько `init`-сценариев уже поддержаны (отдельный Lean-модуль на сценарий).
 - Используются стандартные аксиомы Lean (`propext`, `Classical.choice`, `Quot.sound`);
   `sorryAx` отсутствует.
 
@@ -521,13 +526,16 @@ rea-lab/
 
 ```text
 python -m rea_lang build "examples/*.rea" "corpus/*.rea"
--> Записано файлов: 35, утверждений: 467
--> [1/35] ... [35/35] Rea.Generated.Unbounded: ok
--> Build completed successfully (79 jobs).
--> Готово: Lean принял доказательства (сетей 35, утверждений 467; всего модулей: 35).
+-> Записано файлов: 39, утверждений: 499
+-> [1/39] ... [39/39] Rea.Generated.Unbounded: ok
+-> Build completed successfully (87 jobs).
+-> Готово: Lean принял доказательства (сетей 39, утверждений 499; всего модулей: 39).
+
+python -m rea_lang certify examples/nand_all_inputs.rea -o nand.cert.json
+-> Записано: nand.cert.json (схема rea-cert/1, модулей 4)
 
 python scripts/check_axioms.py
--> Проверено теорем: 915 из 915
+-> Проверено теорем: 987 из 987
 -> наборы аксиом: [propext, Classical.choice], [propext, Classical.choice, Quot.sound]
 -> OK: ни одна теорема не зависит от sorryAx.
 
@@ -535,7 +543,7 @@ python scripts/bench_native.py --total 100
 -> reachable states: 176851, python 5.154 s, native 0.356 s, speedup 14.5x, identical True
 
 python -m unittest discover -s tests
--> Ran 48 tests ... OK (skipped=1: интеграционный тест включается REA_LEAN_TESTS=1)
+-> Ran 50 tests ... OK (skipped=1: интеграционный тест включается REA_LEAN_TESTS=1)
 ```
 
 Чтобы добавить свою сеть: создайте `examples/my.rea`, запустите `discover`, перенесите

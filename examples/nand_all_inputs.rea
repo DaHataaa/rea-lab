@@ -1,0 +1,27 @@
+# Один и тот же dual-rail AND-вентиль проверяется сразу для ВСЕХ входов:
+# каждая строка init — отдельный сценарий (x,y) из {0,1}^2.
+#   x = 1 -> xT, x = 0 -> xF;  y = 1 -> yT, y = 0 -> yF.
+# Для каждого сценария генерируется отдельный Lean-модуль NandAll_s1..s4,
+# в котором доказаны одни и те же утверждения.
+
+network NandAll
+
+species xT, xF, yT, yF, zT, zF
+init xT = 1, yT = 1
+init xT = 1, yF = 1
+init xF = 1, yT = 1
+init xF = 1, yF = 1
+
+reaction gate_tt: xT + yT -> zT
+reaction gate_tf: xT + yF -> zF
+reaction gate_ft: xF + yT -> zF
+reaction gate_ff: xF + yF -> zF
+
+check invariant parity: xT + xF - yT - yF = 0
+check always out_le_one: zT + zF <= 1
+check always not_both: not (zT = 1 and zF = 1)
+check reachable-if some_out: zT + zF >= 1
+check acyclic terminates
+check converge done: auto -> zT + zF = 1
+check exact exact_states
+check explore states

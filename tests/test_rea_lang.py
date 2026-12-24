@@ -231,6 +231,44 @@ class ParserTests(unittest.TestCase):
         self.assertFalse(enabled(net, 1, (3, 3, 1)))
         self.assertFalse(enabled(net, 1, (3, 2, 2)))
 
+    def test_certificate_export(self) -> None:
+        import json
+        from rea_lang.export import certificate_document
+
+        net = parse_file(str(ROOT / "examples" / "nand_all_inputs.rea"))
+        doc = certificate_document(net)
+        self.assertEqual(doc["schema"], "rea-cert/1")
+        self.assertEqual(len(doc["scenarios"]), 4)
+        self.assertEqual(len(doc["modules"]), 4)
+        self.assertEqual(len(doc["modules"][0]["claims"]), 8)
+        self.assertEqual(doc["modules"][0]["module"], "Rea.Generated.NandAll_s1")
+        text = json.dumps(doc, ensure_ascii=False)
+        self.assertIn("theorem converge_done", text)
+        single = parse_file(str(ROOT / "examples" / "switch.rea"))
+        doc2 = certificate_document(single)
+        self.assertEqual(len(doc2["modules"]), 1)
+        self.assertEqual(doc2["modules"][0]["init"], [1, 0])
+
+    def test_multi_init_scenarios(self) -> None:
+        from rea_lang.lean_emit import emit_all_lean
+
+        net = parse_file(str(ROOT / "examples" / "nand_all_inputs.rea"))
+        self.assertEqual(len(net.scenarios), 4)
+        self.assertEqual(net.scenarios[0], [1, 0, 1, 0, 0, 0])
+        self.assertEqual(net.scenarios[3], [0, 1, 0, 1, 0, 0])
+        emitted = emit_all_lean(net)
+        self.assertEqual([e.network.name for e in emitted],
+                         ["NandAll_s1", "NandAll_s2", "NandAll_s3", "NandAll_s4"])
+        self.assertEqual([e.module for e in emitted],
+                         ["Rea.Generated.NandAll_s1", "Rea.Generated.NandAll_s2",
+                          "Rea.Generated.NandAll_s3", "Rea.Generated.NandAll_s4"])
+        for em in emitted:
+            self.assertIn("theorem converge_done", em.code)
+            self.assertIn("theorem exact_exact_states", em.code)
+        # duplicate species within one init line is still an error
+        with self.assertRaises(ReaError):
+            parse_text("network T\nspecies A\ninit A = 1, A = 2\nreaction A -> A\n")
+
     def test_when_guards(self) -> None:
         from rea_lang.analysis import enabled
 
