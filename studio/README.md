@@ -130,12 +130,13 @@ cargo run -p rea-lsp          # LSP-сервер (stdio)
 Проверенный результат на этой машине:
 
 - `pnpm build` — успешно, `dist/` собирается;
-- `cargo test --workspace` — 8 тестов Rust (engine, bridge, LSP, Tauri bridge,
-  включая реальный `verify_model("examples/switch.rea")` через Lean);
+- `cargo test --workspace` - 20 тестов Rust (engine unit + 42-модельный integration,
+  bridge, LSP, updater, Tauri-команды, включая реальный Lean build,
+  `explore_state_space` и `run_simulation_preview`; 1 сетевой тест ignored);
 - `pnpm tauri build --debug --no-bundle` — собран `D:\rea-target\debug\studio.exe`;
 - приложение запускается и остаётся работать (проверено запуском на 6 секунд);
-- `rea-updater` живой тест GitHub Releases API — `latest_version=0.7.0`,
-  рекомендованный ассет — NSIS setup `.exe`;
+- `rea-updater` живой тест GitHub Releases API - `latest_version=0.8.0`,
+  рекомендованный ассет - NSIS setup `.exe`;
 - `cargo test --workspace` покрывает engine, bridge, LSP, updater и Tauri-команды
   (включая `verify_model("examples/switch.rea")` и `run_simulation_preview`).
 
