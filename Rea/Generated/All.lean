@@ -30,6 +30,7 @@ import Rea.Generated.EgBranch
 import Rea.Generated.FairExit
 import Rea.Generated.Guarded
 import Rea.Generated.Inhibit
+import Rea.Generated.Lyapunov
 import Rea.Generated.Mutex
 import Rea.Generated.NandAll_s1
 import Rea.Generated.NandAll_s2

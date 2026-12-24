@@ -921,6 +921,41 @@ def _solve_rank_edges(nst: int, edges: list[tuple[int, int, int]]):
     return None
 
 
+def _emit_lyapunov(net: Network, claim: Claim) -> Certificate:
+    w = claim.payload["weights"]
+    pot = _coef(w)
+    code = "\n".join(
+        [
+            f"/-- Линейная Lyapunov-функция {net.format_linear(w)}: не возрастает "
+            f"на каждом переходе. -/",
+            f"theorem lyapunov_{claim.name} (x : State {net.n}) (r : Fin {net.m}) "
+            f"(hen : N.enabled x r) :",
+            f"    N.lin ({pot}) (N.fire x r) ≤ N.lin ({pot}) x :=",
+            f"  N.lin_nonincreasing ({pot}) (by decide) hen",
+            "",
+            f"theorem lyapunov_reachable_{claim.name} (x : State {net.n}) "
+            f"(hx : N.Reachable x0 x) :",
+            f"    N.lin ({pot}) x ≤ N.lin ({pot}) x0 :=",
+            f"  N.lin_nonincreasing_reachable ({pot}) (by decide) hx",
+            "",
+            f"/-- При неотрицательных скоростях CTMC-дрейф и ODE-производная "
+            f"Lyapunov-функции неположительны. -/",
+            f"theorem ode_drift_nonpos_{claim.name} (rate : RateLaw {net.n} {net.m})",
+            f"    (hrate : ∀ (r : Fin {net.m}) (s : State {net.n}), 0 ≤ rate r s) "
+            f"(x : State {net.n}) :",
+            f"    N.rateDrift rate (fun z => N.lin ({pot}) z) x ≤ 0 :=",
+            f"  N.rateDrift_lin_nonpos ({pot}) (by decide) rate hrate x",
+        ]
+    )
+    return Certificate(
+        claim,
+        f"lyapunov_{claim.name}",
+        f"Lyapunov-функция {net.format_linear(w)} не возрастает; "
+        f"CTMC-дрейф и ODE-производная ≤ 0 при неотрицательных скоростях",
+        code,
+    )
+
+
 def _fair_ranks(net: Network, states, formula, ridx: int):
     """Find a table rank for weak-fair inevitability outside `formula`.
 
@@ -2097,6 +2132,8 @@ def emit_lean(net: Network, cap: int = 20000, source_display: str | None = None)
             cert = _emit_trap(net, claim)
         elif k == "ranking":
             cert = _emit_ranking(net, claim)
+        elif k == "lyapunov":
+            cert = _emit_lyapunov(net, claim)
         elif k == "converge":
             cert = _emit_converge(net, claim, cap)
         elif k == "inevitable":

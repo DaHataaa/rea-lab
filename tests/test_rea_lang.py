@@ -397,6 +397,21 @@ class AnalysisTests(unittest.TestCase):
         res2 = bfs(self.autocat, stop_at=(1, 0, 1))
         self.assertTrue(res2.found)
 
+    def test_lyapunov(self) -> None:
+        ly = parse_file(str(ROOT / "examples" / "lyapunov.rea"))
+        em = emit_lean(ly)
+        self.assertIn("theorem lyapunov_energy", em.code)
+        self.assertIn("theorem lyapunov_reachable_energy", em.code)
+        self.assertIn("theorem ode_drift_nonpos_energy", em.code)
+        self.assertIn("N.lin_nonincreasing", em.code)
+        with self.assertRaises(ReaError) as ctx:
+            bad = parse_text(
+                "network L\nspecies A, B\ninit A = 1, B = 0\n"
+                "reaction grow: A -> 2 A\ncheck lyapunov bad: A\n"
+            )
+            emit_lean(bad)
+        self.assertIn("Lyapunov", ctx.exception.message)
+
     def test_rate_drift_invariant(self) -> None:
         sw = parse_file(str(ROOT / "examples" / "switch.rea"))
         em = emit_lean(sw)

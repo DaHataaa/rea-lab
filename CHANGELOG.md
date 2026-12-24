@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0 — 2026-12-24
+
+- New `check lyapunov` certificates: linear non-increasing functions with
+  `lin_nonincreasing`, `lin_nonincreasing_reachable`, and non-positive
+  CTMC drift / ODE derivative under nonnegative rate laws
+  (`rateDrift_lin_nonpos`, `odeLinDeriv_nonpos`, `ode_drift_nonpos_*`).
+- New example `examples/lyapunov.rea`.
+- Independent `rea-cert/1` checker (`check-cert`) and tests for all project
+  documents; version 0.3.0.
+- 42 verified networks, 45 Lean modules, 530 claims, 1127 Lean theorems,
+  65 Python tests.
+
 ## 0.2.0 — 2026-12-24
 
 Major Pass 2/3 milestone: temporal and fairness certificates, formal

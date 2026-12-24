@@ -38,6 +38,7 @@ CLAIM_KINDS = (
     "siphon",
     "trap",
     "ranking",
+    "lyapunov",
     "converge",
     "inevitable",
     "fair",
@@ -645,6 +646,7 @@ class _Parser:
             "siphon",
             "trap",
             "ranking",
+            "lyapunov",
             "converge",
             "inevitable",
             "fair",
@@ -692,6 +694,10 @@ class _Parser:
                 if any(w < 0 for w in weights):
                     raise self.err(lineno, "веса ранжирования должны быть неотрицательными")
                 data = {"weights": tuple(weights)}
+        elif kind == "lyapunov":
+            assert payload is not None
+            weights = self.parse_linear(payload, lineno, "lyapunov-функции")
+            data = {"weights": tuple(weights)}
         elif kind == "converge":
             assert payload is not None
             if payload.count("->") != 1:

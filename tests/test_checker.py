@@ -37,7 +37,7 @@ class CheckerTests(unittest.TestCase):
                         self.assertEqual(len(report.kernel_only), 3)
                     else:
                         self.assertEqual(report.kernel_only, [])
-        self.assertEqual(total, 526)
+        self.assertEqual(total, 530)
 
     def test_unbounded_strict_mode(self) -> None:
         doc = load_doc("examples/unbounded.rea")

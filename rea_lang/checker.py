@@ -282,6 +282,17 @@ def _check_trap(net: dict, init: tuple[int, ...], p: dict) -> None:
             )
 
 
+def _check_lyapunov(net: dict, init: tuple[int, ...], p: dict) -> None:
+    w = p["weights"]
+    _require(isinstance(w, list) and len(w) == len(init), "lyapunov weights dimension mismatch")
+    for rxn in net["reactions"]:
+        delta = sum(a * (pr - re) for a, re, pr in zip(w, rxn["react"], rxn["prod"]))
+        _require(
+            delta <= 0,
+            f"reaction {rxn.get('name')} increases Lyapunov function by {delta:+d}",
+        )
+
+
 def _check_ranking(net: dict, init: tuple[int, ...], p: dict) -> None:
     w = p["weights"]
     _require(isinstance(w, list) and len(w) == len(init), "ranking weights dimension mismatch")
@@ -428,7 +439,7 @@ def check_claim(net: dict, init: tuple[int, ...], claim: dict, cap: int) -> str:
     p = claim.get("payload")
     n = len(init)
     reactions = net["reactions"]
-    if kind in ("invariant", "bound", "siphon", "trap", "ranking"):
+    if kind in ("invariant", "bound", "siphon", "trap", "ranking", "lyapunov"):
         _require(isinstance(p, dict), f"{kind}: payload missing")
         if kind == "invariant":
             _check_invariant(net, init, p)
@@ -438,6 +449,8 @@ def check_claim(net: dict, init: tuple[int, ...], claim: dict, cap: int) -> str:
             _check_siphon(net, init, p)
         elif kind == "trap":
             _check_trap(net, init, p)
+        elif kind == "lyapunov":
+            _check_lyapunov(net, init, p)
         else:
             _check_ranking(net, init, p)
         return "ok"

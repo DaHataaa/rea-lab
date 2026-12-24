@@ -12,13 +12,13 @@
 
 **Проверено ядром Lean (текущее состояние):**
 
-- **41 проверенная сеть**: 16 учебных примеров + 24 сети корпуса + 1 синтезированная
+- **42 проверенные сети**: 17 учебных примеров + 24 сети корпуса + 1 синтезированная
   (вентили, обратимые walk-сети, масс-сохраняющие и случайные CRN; пороговые ингибиторы
   `unless`, общие линейные guard-условия `when`, несколько начальных сценариев, нелинейная
   завершаемость, неизбежная достижимость, темпоральные свойства EF/EG/Until/Release,
   слабая и сильная справедливость, бесконечные пространства состояний, формальный
-  CTMC/ODE zero-drift для инвариантов) → **44 Lean-модуля**;
-- **526 утверждений** (`check ...`) всех **28 видов**, **1118 сгенерированных теорем**
+  CTMC/ODE zero-drift и Lyapunov-функции) → **45 Lean-модулей**;
+- **530 утверждений** (`check ...`) всех **29 видов**, **1127 сгенерированных теорем**
   (с учётом вспомогательных), **0 `sorryAx`** (см. `scripts/check_axioms.py`);
 - **нативное ядро** `rea-core 0.5` (пороговые `unless` + общие линейные `when`-guards):
   BFS на 176 851 состоянии — **5.15 с** (Python) против **0.36 с** (C + ассемблер + ctypes),
@@ -124,6 +124,7 @@ check explore states
 | `check siphon имя: A, B` | сифон, пустой в начале ⇒ эти виды никогда не появятся |
 | `check trap имя: A, B` | ловушка, отмеченная в начале ⇒ всегда содержит молекулу |
 | `check ranking имя: выражение` или `check ranking имя: auto` | линейное ранжирование (веса ≥ 0, убывает на 1); `auto` ищет веса 0..2 |
+| `check lyapunov имя: выражение` | линейная Lyapunov-функция: не возрастает на каждом переходе; при неотрицательных скоростях её CTMC-дрейф и ODE-производная ≤ 0 |
 | `check always имя: <формула>` | булева формула из линейных сравнений, истинная во **всех** достижимых состояниях: для конечного графа — через замкнутое множество, для бесконечного/большого — символьно из линейных инвариантов (`lin_invariant` + `omega`) |
 | `check ef имя: <формула>` | CTL EF: из каждого достижимого состояния существует путь в состояние, где формула истинна (таблица трасс-свидетелей) |
 | `check eg имя: <формула>` | CTL EG: существует бесконечное исполнение, всё время остающееся в состояниях, где формула истинна (в P-подграфе ищется достижимый путь и цикл; формула может быть ложна в других достижимых состояниях) |
@@ -185,6 +186,7 @@ not     := "not" not | "(" формула ")" | "true" | "false" | атом
 |---|---|---|
 | P-инвариант `y` | `lin_invariant`, `not_reachable_of_lin_ne` | `y·x` постоянно на всех достижимых состояниях; если `y·t ≠ y·x0`, то `t` недостижимо |
 | P-инвариант `y` + произвольный `RateLaw` | `rateDrift_lin_eq_odeLinDeriv`, `rateDrift_lin_zero`, `odeLinDeriv_zero` | CTMC-дрейф и ODE-производная `y·x` равны нулю при любых скоростях (`ode_drift_*` в каждом модуле) |
+| Lyapunov-функция `y` (`delta ≤ 0` на реакциях) + неотрицательный `RateLaw` | `lin_nonincreasing`, `lin_nonincreasing_reachable`, `rateDrift_lin_nonpos`, `odeLinDeriv_nonpos` | `y·x` не возрастает вдоль переходов и достижимых состояний; CTMC-дрейф и ODE-производная ≤ 0 (`ode_drift_nonpos_*`) |
 | Неотрицательный инвариант | `bounded_of_nat_invariant` | если вес вида ≥ 1, то `x s ≤ y·x0` |
 | Сифон `Z`, пустой в `x0` | `empty_siphon_reachable`, `not_reachable_of_siphon` | виды из `Z` никогда не появляются; цель с видом из `Z` недостижима |
 | Ловушка `Z`, отмеченная в `x0` | `marked_trap_reachable` | в каждом достижимом состоянии есть молекула из `Z` |
@@ -239,7 +241,7 @@ not     := "not" not | "(" формула ")" | "true" | "false" | атом
   для кросс-контроля и CI.
 - **Автономная проверка без Python**: достаточно `Rea/Semantics.lean` и сгенерированных
   `Rea/Generated/*.lean` — они компилируются любым Lean 4.37.1 командой `lake build`.
-  `scripts/check_axioms.py` подтверждает: 1118 из 1118 теорем, `sorryAx` отсутствует.
+  `scripts/check_axioms.py` подтверждает: 1127 из 1127 теорем, `sorryAx` отсутствует.
 - «Безоговорочно» в абсолютном смысле всегда означает доверие ядру Lean и железу. Мы
   минимизируем TCB и явно перечисляем его; C-ядро и язык в него не входят. Направление
   дальнейшей работы — независимый маленький сертификатный чекер или формальная верификация
@@ -346,7 +348,7 @@ python -m rea_lang check-cert nand.cert.json
 
 ---
 
-## 4. Учебные примеры (`examples/`, 16 сетей, 159 утверждений в 19 Lean-модулях)
+## 4. Учебные примеры (`examples/`, 17 сетей, 163 утверждения в 20 Lean-модулях)
 
 | Файл | Сеть | Что доказано ядром Lean |
 |---|---|---|
@@ -357,6 +359,7 @@ python -m rea_lang check-cert nand.cert.json
 | `fair.rea` | `A <-> B`, `exit: D -> C`, старт `A=1,D=1` | 5 утверждений: **бесконечный цикл без справедливости** (`cycle`); **слабая справедливость** `fair fair_exit: exit -> C=1` и `auto -> C=1` (без неё можно вечно крутиться в `A <-> B`, но постоянно включённая `exit` обязана сработать); достижимость `C=1`; перебор 4 состояний |
 | `strong_fair.rea` | `A <-> B`, `exit: B -> C`, старт `A=1` | 6 утверждений: **сильная справедливость** `strong-fair sf_exit: exit -> C=1` и `auto -> C=1` — `exit` включена только в `B`, но при любом бесконечном блуждании `B` возникает бесконечно часто, поэтому `exit` обязана сработать (слабая справедливость здесь не проходит); `cycle`; `ef C=1`; достижимость `C=1`; перебор 3 состояний |
 | `release.rea` | `A -> B -> C` | 3 утверждения: **LTL Release** `B=1 release A+B=1` (`A+B=1` верно в `A` и в первом `B`, но ложно в `C` после наступления `B` — Release это разрешает, в отличие от `always`); достижимость `C=1`; перебор 3 состояний |
+| `lyapunov.rea` | `A -> B -> C`, старт `A=2` | 4 утверждения: **линейная Lyapunov-функция** `2A+B` не возрастает на переходах и вдоль достижимых состояний, а при неотрицательных скоростях её CTMC-дрейф и ODE-производная ≤ 0; инвариант `A+B+C=2` (с `ode_drift`); ранжирование `2A+B`; перебор 3 состояний |
 | `approximate_majority.rea` | `X+Y -> 2B`, `B+X -> 2X`, `B+Y -> 2Y`, старт `(3,2,0)` | 6 утверждений: инвариант и граница `X+Y+B=5`; `always X+Y<=5`; перебор всех 21 состояния; **обе** консенсусные конфигурации `(5,0,0)` и `(0,5,0)` достижимы разными трассами (протокол стохастический) |
 | `mutex.rea` | химический протокол взаимного исключения для двух процессов | 12 утверждений: инварианты `Free+C1+C2=1`, `W1+C1+D1=1`, `W2+C2+D2=1` ⇒ **два процесса не могут одновременно быть в критической секции**; `always C1+C2<=1`; граница; ранжирование ⇒ завершаемость; ловушка `{Free,C1,C2}`; две недостижимости; достижимость финала; единственный тупик; перебор 8 состояний |
 | `nand.rea` | dual-rail CRN-вентиль `NOT(AND(x,y))` | 12 утверждений: на входе `x=1,y=1` выход `zF=1` достижим (`and_tt -> not_t`), `zT` недостижим через сифон `{xF,yF,wF,zT}`; `can-fire and_tt`; **`dead-reaction and_tf`** (вход `xF` отсутствует); инварианты `xT+xF-yT-yF=0` и `xT+xF+wT+wF+zT+zF=1`; граница; `always zT+zF<=1`; ранжирование; единственный тупик; перебор 3 состояний |
@@ -391,16 +394,16 @@ python -m rea_lang check-cert nand.cert.json
 реакции, `dead-reaction` для первой мёртвой, если она есть) и `exact` для сетей с ≤ 8
 достижимыми состояниями.
 
-Итого по всему проекту (**41 проверенная сеть, 44 Lean-модуля, 526 утверждений**):
+Итого по всему проекту (**42 проверенные сети, 45 Lean-модулей, 530 утверждений**):
 
 | Вид `check` | Кол-во | | Вид `check` | Кол-во |
 |---|---:|---|---|---:|
-| `invariant` | 46 | | `unique-deadlock` | 21 |
+| `invariant` | 47 | | `unique-deadlock` | 21 |
 | `bound` | 30 | | `converge` | 9 |
 | `always` | 75 | | `inevitable` | 3 |
-| `explore` | 40 | | `leads-to` | 2 |
+| `explore` | 41 | | `leads-to` | 2 |
 | `reachable` | 31 | | `reversible` | 1 |
-| `ranking` | 19 | | `reachable-if` | 39 |
+| `ranking` | 20 | | `reachable-if` | 39 |
 | `unreachable` | 30 | | `unreachable-if` | 5 |
 | `acyclic` | 21 | | `trap` | 30 |
 | `cycle` | 14 | | `siphon` | 18 |
@@ -409,8 +412,9 @@ python -m rea_lang check-cert nand.cert.json
 | `ef` | 3 | | `until` | 2 |
 | `eg` | 2 | | `fair` | 2 |
 | `release` | 1 | | `strong-fair` | 2 |
+| `lyapunov` | 1 | | | |
 
-Сгенерировано **44 Lean-модуля**, **1118 теорем** (основные + вспомогательные
+Сгенерировано **45 Lean-модулей**, **1127 теорем** (основные + вспомогательные
 `isSiphon_*`, `isRanking_*`, `closed_*`, `trace_*_ok`, `unique_*`, `isRanked_*`,
 `hcycle_*`, `isInevitableRank_*`, `inevitable_of_tableOutside`, `table_*_ok`,
 `lookupTrace`, `reachable_of_mem_table`, `reaches_of_mem_table`,
@@ -418,8 +422,9 @@ python -m rea_lang check-cert nand.cert.json
 `fairStep_*`, `fairOther_*`, `fairDeadlocks_*`, `fair_inevitable_of_tableOutside`,
 `strongFairStep_*`, `strongFairOther_*`, `strongFairAvoid_*`,
 `strongfair_inevitable_of_tableOutside`, `avoidRanked_*`, `releaseClosed_*`,
-`releaseHold_*`, `release_of_preSet`, `ode_drift_*`, `no_infinite_strict_drops` и т.п.);
-все 1118 проверены `lake build`, ни одна не зависит от `sorryAx`.
+`releaseHold_*`, `release_of_preSet`, `ode_drift_*`, `ode_drift_nonpos_*`,
+`lyapunov_*`, `no_infinite_strict_drops` и т.п.);
+все 1127 проверены `lake build`, ни одна не зависит от `sorryAx`.
 
 ---
 
@@ -433,7 +438,7 @@ rea-lab/
 ├── Rea/
 │   ├── Semantics.lean              семантика CRN, темпоральные/справедливые сертификаты,
 │   │                               формальные CTMC drift / ODE derivative для инвариантов
-│   └── Generated/                  44 сгенерированных модуля + All.lean
+│   └── Generated/                  45 сгенерированных модулей + All.lean
 ├── rea_lang/
 │   ├── ast.py, parser.py           AST, парсер DSL, булевы формулы, unless
 │   ├── analysis.py                 семантика, BFS (native/Python), RREF, сифоны,
@@ -447,7 +452,7 @@ rea-lab/
 │   ├── rea_core.h, rea_core.c      BFS, хеш-таблица, трассы, замкнутость, пороги (C99)
 │   ├── rea_kernel.S                x86-64 GAS: rea_enabled_fire (горячий путь)
 │   └── rea_core.dll                собранное ядро (~44 КБ)
-├── examples/*.rea                  16 учебных сетей (159 утверждений, 19 Lean-модулей)
+├── examples/*.rea                  17 учебных сетей (163 утверждения, 20 Lean-модулей)
 ├── corpus/*.rea                    24 сети корпуса (362 утверждения)
 ├── synthesis/threshold.rea         задача proof-carrying синтеза (пул candidate-реакций)
 ├── solutions/SynthThreshold.rea    синтезированная сеть (c1, c2), проверена Lean
@@ -460,9 +465,9 @@ rea-lab/
 ├── ci/ci.yml.example               GitHub Actions workflow (скопировать в .github/workflows/ci.yml)
 ├── LICENSE, pyproject.toml         MIT, Python-пакет rea-lab
 └── tests/
-    ├── test_rea_lang.py            53 теста: парсер, формулы, пороги, when-guards, rates, multi-init сценарии, init-sweep, certify JSON, synthesize, inevitable, fair, strong-fair, ef, eg, until, release, rate-drift, auto-ранжирование, leads-to, reversible, exact, can-fire, dead-reaction, граничные случаи, символический always, cycle, корпус, Lean
+    ├── test_rea_lang.py            54 теста: парсер, формулы, пороги, when-guards, rates, multi-init сценарии, init-sweep, certify JSON, synthesize, inevitable, fair, strong-fair, ef, eg, until, release, rate-drift, lyapunov, auto-ранжирование, leads-to, reversible, exact, can-fire, dead-reaction, граничные случаи, символический always, cycle, корпус, Lean
     ├── test_native.py              6 тестов кросс-валидации C-ядра против Python (включая guards)
-    └── test_checker.py             5 тестов независимого чекера `rea-cert/1` (все 41 сеть, tampering, strict-режим, CLI)
+    └── test_checker.py             5 тестов независимого чекера `rea-cert/1` (все 42 сети, tampering, strict-режим, CLI)
 ```
 
 ---
@@ -473,9 +478,11 @@ rea-lab/
   стохастическим симулятором `sim` и не входят в качественные сертификаты. Дополнительно в
   `Semantics.lean` формализованы CTMC-дрейф (`rateDrift`) и ODE-производная линейного
   функционала (`odeLinDeriv`) для целочисленных `RateLaw`; для каждого P-инварианта
-  доказан нулевой дрейф при любом законе скоростей (`ode_drift_*`). Полноценной
-  вероятностной/непрерывной проверки (вероятности достижения, решения ODE, стохастические
-  временные свойства) пока нет. `sim` — только разведка.
+  доказан нулевой дрейф при любом законе скоростей (`ode_drift_*`), а для
+  `check lyapunov` — неположительный дрейф/производная при неотрицательных скоростях
+  (`ode_drift_nonpos_*`). Полноценной вероятностной/непрерывной проверки (вероятности
+  достижения, решения ODE, стохастические временные свойства) пока нет. `sim` — только
+  разведка.
 - `always` работает в двух режимах: при полном переборе — через замкнутое множество, а если
   перебор упёрся в `--cap` (бесконечное/очень большое пространство) — символьно из линейных
   инвариантов через `lin_invariant` + `omega`. Символический режим ограничен тем, что умеет
@@ -540,7 +547,7 @@ rea-lab/
 - Одна инструкция — одна строка; имена только ASCII; виды объявляются до использования;
   `and`, `or`, `not`, `true`, `false`, `unless`, `when` зарезервированы.
 - `certify` экспортирует JSON-формат `rea-cert/1` (сеть, сценарии, сертификаты с Lean-текстом);
-  `check-cert` независимо перепроверяет payload'ы всех конечных сертификатов (523 из 526
+  `check-cert` независимо перепроверяет payload'ы всех конечных сертификатов (527 из 530
   утверждений проекта; 3 символических `always` для `Unbounded` требуют ядра Lean и
   помечаются `kernel-only`). Чекер написан на Python и не входит в TCB: его задача —
   независимый контроль генератора, а не замена Lean.
@@ -598,10 +605,10 @@ rea-lab/
 
 ```text
 python -m rea_lang build "examples/*.rea" "corpus/*.rea"
--> Записано файлов: 43, утверждений: 521
--> [1/44] ... [44/44] Rea.Generated.Unbounded: ok
--> Build completed successfully (97 jobs).
--> Готово: Lean принял доказательства (сетей 43, утверждений 521; всего модулей: 44).
+-> Записано файлов: 44, утверждений: 525
+-> [1/45] ... [45/45] Rea.Generated.Unbounded: ok
+-> Build completed successfully (99 jobs).
+-> Готово: Lean принял доказательства (сетей 44, утверждений 525; всего модулей: 45).
 
 python -m rea_lang synthesize synthesis/threshold.rea -o solutions/SynthThreshold.rea --verify
 -> Найдено решение: candidate {c1, c2} (реакций 2, сценариев 1, утверждений 5)
@@ -614,7 +621,7 @@ python -m rea_lang check-cert nand.cert.json
 -> OK: независимо проверено утверждений: 32
 
 python scripts/check_axioms.py
--> Проверено теорем: 1118 из 1118
+-> Проверено теорем: 1127 из 1127
 -> наборы аксиом: [propext, Classical.choice], [propext, Classical.choice, Quot.sound]
 -> OK: ни одна теорема не зависит от sorryAx.
 
@@ -622,7 +629,7 @@ python scripts/bench_native.py --total 100
 -> reachable states: 176851, python 5.154 s, native 0.356 s, speedup 14.5x, identical True
 
 python -m unittest discover -s tests
--> Ran 64 tests ... OK (skipped=1: интеграционный тест включается REA_LEAN_TESTS=1)
+-> Ran 65 tests ... OK (skipped=1: интеграционный тест включается REA_LEAN_TESTS=1)
 ```
 
 Чтобы добавить свою сеть: создайте `examples/my.rea`, запустите `discover`, перенесите

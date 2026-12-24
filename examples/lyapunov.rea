@@ -1,0 +1,18 @@
+# Линейная Lyapunov-функция: 2 A + B не возрастает на каждом переходе.
+# r1: A -> B   (изменение 2A+B: 2 -> 1, то есть -1)
+# r2: B -> C   (изменение: 1 -> 0, то есть -1)
+# Для любого неотрицательного закона скоростей CTMC-дрейф и ODE-производная
+# этой функции неположительны; вдоль достижимых состояний она не больше 4.
+
+network Lyapunov
+
+species A, B, C
+init A = 2, B = 0, C = 0
+
+reaction toB: A -> B
+reaction toC: B -> C
+
+check lyapunov energy: 2 A + B
+check invariant total: A + B + C = 2
+check ranking steps: 2 A + B
+check explore states

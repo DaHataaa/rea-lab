@@ -420,6 +420,17 @@ def validate_network(net: Network) -> None:
                             f"на реакции {rxn.name} потенциал продукта {prod} + 1 > "
                             f"потенциала реагентов {react}",
                         )
+        elif k == "lyapunov":
+            w = p["weights"]
+            for rxn in net.reactions:
+                delta = sum(a * (p_ - r_) for a, r_, p_ in zip(w, rxn.react, rxn.prod))
+                if delta > 0:
+                    raise _claim_error(
+                        net,
+                        claim,
+                        f"выражение {net.format_linear(w)} не является Lyapunov-функцией: "
+                        f"реакция {rxn.name} увеличивает его на {delta:+d}",
+                    )
         elif k == "bound":
             w = p["weights"]
             for rxn in net.reactions:

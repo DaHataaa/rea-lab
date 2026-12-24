@@ -110,6 +110,20 @@ theorem sumFin_nonneg_int {n : Nat} (f : Fin n → Int) (h : ∀ i, 0 ≤ f i) :
     0 ≤ sumFin n f :=
   list_sum_map_nonneg_int (List.finRange n) f (fun i _ => h i)
 
+private theorem list_sum_map_nonpos_int {α : Type} (l : List α) (f : α → Int)
+    (h : ∀ a, a ∈ l → f a ≤ 0) : (l.map f).sum ≤ 0 := by
+  induction l with
+  | nil => simp
+  | cons a t ih =>
+      simp only [List.map_cons, List.sum_cons]
+      have h1 : f a ≤ 0 := h a (by simp)
+      have h2 : (t.map f).sum ≤ 0 := ih (fun x hx => h x (by simp [hx]))
+      omega
+
+theorem sumFin_nonpos_int {n : Nat} (f : Fin n → Int) (h : ∀ i, f i ≤ 0) :
+    sumFin n f ≤ 0 :=
+  list_sum_map_nonpos_int (List.finRange n) f (fun i _ => h i)
+
 theorem le_sumFin_nat {n : Nat} (f : Fin n → Nat) (i : Fin n) :
     f i ≤ sumFin n f :=
   list_le_sum_map_nat (List.finRange n) f i (List.mem_finRange i)
@@ -397,6 +411,60 @@ theorem odeLinDeriv_zero (w : Fin n → Int)
     N.odeLinDeriv rate w x = 0 := by
   rw [← N.rateDrift_lin_eq_odeLinDeriv]
   exact N.rateDrift_lin_zero w h rate x
+
+/-- **Lyapunov non-increase (qualitative).**  If every reaction changes `w · x`
+by a non-positive amount, then `w · x` never increases along transitions. -/
+theorem lin_nonincreasing (w : Fin n → Int)
+    (h : ∀ r : Fin m, sumFin n (fun s => w s * N.delta r s) ≤ 0)
+    {x : State n} {r : Fin m} (hen : N.enabled x r) :
+    N.lin w (N.fire x r) ≤ N.lin w x := by
+  have hlin := N.lin_fire w hen
+  have hd := h r
+  omega
+
+/-- Along every reachable state the Lyapunov functional never exceeds its
+initial value. -/
+theorem lin_nonincreasing_reachable (w : Fin n → Int)
+    (h : ∀ r : Fin m, sumFin n (fun s => w s * N.delta r s) ≤ 0)
+    {x0 x : State n} (hx : N.Reachable x0 x) :
+    N.lin w x ≤ N.lin w x0 := by
+  induction hx with
+  | refl => exact Int.le_refl _
+  | tail _ hstep ih =>
+      rename_i a b
+      obtain ⟨r, hen, hfire⟩ := hstep
+      rw [hfire]
+      exact Int.le_trans (N.lin_nonincreasing w h hen) ih
+
+/-- **Lyapunov non-positive CTMC drift / ODE derivative.**  For a non-negative
+rate law, a linear functional with non-positive stoichiometric change on every
+reaction has non-positive expected CTMC drift and ODE derivative. -/
+theorem rateDrift_lin_nonpos (w : Fin n → Int)
+    (h : ∀ r : Fin m, sumFin n (fun s => w s * N.delta r s) ≤ 0)
+    (rate : RateLaw n m) (hrate : ∀ (r : Fin m) (x : State n), 0 ≤ rate r x)
+    (x : State n) :
+    N.rateDrift rate (fun y => N.lin w y) x ≤ 0 := by
+  unfold rateDrift
+  apply sumFin_nonpos_int
+  intro r
+  by_cases hen : N.enabled x r
+  · simp only [hen, ↓reduceIte]
+    have hinner : N.lin w (N.fire x r) - N.lin w x =
+        sumFin n (fun s => w s * N.delta r s) := by
+      have hlin := N.lin_fire w hen
+      omega
+    rw [hinner]
+    exact Int.mul_nonpos_of_nonneg_of_nonpos (hrate r x) (h r)
+  · simp [hen]
+
+/-- ODE form of the Lyapunov non-positive derivative theorem. -/
+theorem odeLinDeriv_nonpos (w : Fin n → Int)
+    (h : ∀ r : Fin m, sumFin n (fun s => w s * N.delta r s) ≤ 0)
+    (rate : RateLaw n m) (hrate : ∀ (r : Fin m) (x : State n), 0 ≤ rate r x)
+    (x : State n) :
+    N.odeLinDeriv rate w x ≤ 0 := by
+  rw [← N.rateDrift_lin_eq_odeLinDeriv]
+  exact N.rateDrift_lin_nonpos w h rate hrate x
 
 /-- Non-negative integer invariant, in `Nat`. -/
 theorem nat_invariant (y : Fin n → Nat) (x0 : State n) (c : Nat)
