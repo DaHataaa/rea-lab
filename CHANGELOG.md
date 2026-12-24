@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.7.0 — 2026-12-24
+
+- **In-app update center**: automatic GitHub Releases check on Studio startup,
+  topbar "Updates" badge, release notes, asset list, one-click download into
+  `Downloads`, and "Запустить установщик" (NSIS `.exe` / MSI via `msiexec`).
+- New Rust crate `rea-updater` (semver comparison, asset classification and
+  recommendation, safe file download, installer launch; tested against live
+  GitHub Releases API).
+- **Time Lab**: quick Gillespie preview via existing `rea_lang sim` with step
+  count and seed controls, output trace panel.
+- Version bump 0.7.0, updated docs, new packaged release.
+
 ## 0.6.0 — 2026-12-24
 
 - **Rea Reference & Help** drawer in Studio (`F1` / `?` / кнопка Help):

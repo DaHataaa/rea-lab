@@ -863,6 +863,9 @@ JupyterLab удобен для ноутбуков, но не является ID
   hover-карточки и inline-маркеры диагностики;
 - **Proof Inspector**: `Verify` запускает Lean-сборку, `Certify` — `rea-cert/1` +
   независимый `check-cert`;
+- **Центр обновлений**: автопроверка GitHub Releases при запуске, badge
+  `Update vX.Y.Z`, скачивание ассета внутри приложения в `Downloads` и запуск
+  установщика; **Time Lab** получил Gillespie preview через `rea_lang sim`;
 - **`rea-lsp`** на `tower-lsp` (диагностика/hover/full-sync) и **`rea-lean-bridge`**;
 - **Time Lab / State Space** — панели-заготовки с метриками и списком ставок.
 

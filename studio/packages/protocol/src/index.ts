@@ -70,3 +70,30 @@ export interface CheckCertResult {
   output: string;
   elapsedMs: number;
 }
+
+export interface ReleaseAsset {
+  name: string;
+  url: string;
+  size: number;
+  contentType: string;
+  kind: string;
+}
+
+export interface UpdateInfo {
+  currentVersion: string;
+  latestVersion: string;
+  updateAvailable: boolean;
+  releaseName: string;
+  releaseUrl: string;
+  publishedAt: string;
+  body: string;
+  recommendedAsset: ReleaseAsset | null;
+  assets: ReleaseAsset[];
+}
+
+export interface DownloadResult {
+  ok: boolean;
+  path: string;
+  bytes: number;
+  message: string;
+}

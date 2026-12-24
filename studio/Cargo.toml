@@ -4,11 +4,12 @@ members = [
   "crates/rea-engine",
   "crates/rea-lean-bridge",
   "crates/rea-lsp",
+  "crates/rea-updater",
   "apps/studio/src-tauri",
 ]
 
 [workspace.package]
-version = "0.6.0"
+version = "0.7.0"
 edition = "2021"
 license = "MIT"
 

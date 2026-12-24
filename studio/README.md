@@ -28,6 +28,13 @@ Cytoscape, с реальным разбором `.rea`, графом модел�
   (Lean kernel), кнопка **Certify** экспортирует `rea-cert/1` JSON и прогоняет
   независимый `check-cert`; у каждого утверждения есть контекстный `?` по его
   виду проверки.
+- **Центр обновлений**: при запуске Studio автоматически проверяет
+  `GitHub Releases` (`DaHataaa/rea-lab`), показывает badge `Update vX.Y.Z`,
+  заметки релиза и ассеты; обновление скачивается **внутри приложения** в
+  `Downloads`, затем запускается установщик (NSIS `.exe` или MSI). Ручная
+  кнопка **Updates** повторяет проверку.
+- **Time Lab · Gillespie preview**: запуск `rea_lang sim` с выбранными шагами и
+  seed прямо из панели, вывод трассы на экран.
 - **`rea-lsp`**: минимальный LSP-сервер на Rust (`tower-lsp`) с диагностикой,
   hover-сводками и full-sync; общий язык для Studio и будущего VS Code extension.
 - **`rea-lean-bridge`**: мост к Lean/lake и Python-эталону с фиксацией времени,
@@ -45,7 +52,8 @@ studio/
 ├── crates/
 │   ├── rea-engine/            # парсер/модель-саммари (база для LSP/анализа)
 │   ├── rea-lean-bridge/       # Lean/Python verification bridge
-│   └── rea-lsp/               # Language Server (tower-lsp)
+│   ├── rea-lsp/               # Language Server (tower-lsp)
+│   └── rea-updater/           # GitHub Releases check / download / installer
 ├── packages/
 │   └── protocol/              # общие TypeScript-типы протокола
 ├── apps/
@@ -119,7 +127,11 @@ cargo run -p rea-lsp          # LSP-сервер (stdio)
 - `cargo test --workspace` — 8 тестов Rust (engine, bridge, LSP, Tauri bridge,
   включая реальный `verify_model("examples/switch.rea")` через Lean);
 - `pnpm tauri build --debug --no-bundle` — собран `D:\rea-target\debug\studio.exe`;
-- приложение запускается и остаётся работать (проверено запуском на 6 секунд).
+- приложение запускается и остаётся работать (проверено запуском на 6 секунд);
+- `rea-updater` живой тест GitHub Releases API — `latest_version=0.7.0`,
+  рекомендованный ассет — NSIS setup `.exe`;
+- `cargo test --workspace` покрывает engine, bridge, LSP, updater и Tauri-команды
+  (включая `verify_model("examples/switch.rea")` и `run_simulation_preview`).
 
 ## Релиз 0.6.0
 

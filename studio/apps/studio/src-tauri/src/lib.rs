@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 
 use rea_engine::ParseResult;
 use rea_lean_bridge::{CheckCertResult, VerifyResult};
+use rea_updater::{DownloadResult, UpdateInfo};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -99,6 +100,70 @@ fn workspace_root() -> String {
     root().to_string_lossy().replace('\\', "/")
 }
 
+#[tauri::command]
+fn app_version() -> String {
+    rea_updater::current_version()
+}
+
+#[tauri::command]
+fn check_updates() -> Result<UpdateInfo, String> {
+    rea_updater::check_latest(&rea_updater::current_version())
+}
+
+#[tauri::command]
+fn download_update(
+    url: String,
+    file_name: String,
+    dest_dir: Option<String>,
+) -> Result<DownloadResult, String> {
+    rea_updater::download_asset(&url, &file_name, dest_dir.as_deref())
+}
+
+#[tauri::command]
+fn launch_update_installer(path: String) -> Result<String, String> {
+    rea_updater::launch_installer(&path)
+}
+
+#[tauri::command]
+fn run_simulation_preview(path: String, steps: u32, seed: Option<u32>) -> Result<String, String> {
+    let root = root();
+    let target = Path::new(&path);
+    let arg = if target.is_absolute() {
+        target
+            .strip_prefix(&root)
+            .map(|p| p.to_path_buf())
+            .unwrap_or_else(|_| target.to_path_buf())
+    } else {
+        target.to_path_buf()
+    };
+    let mut cmd = std::process::Command::new("python");
+    cmd.current_dir(&root)
+        .args(["-m", "rea_lang", "sim"])
+        .arg(&arg)
+        .arg("--steps")
+        .arg(steps.to_string())
+        .env("PYTHONUTF8", "1");
+    if let Some(seed) = seed {
+        cmd.arg("--seed").arg(seed.to_string());
+    }
+    let out = cmd
+        .output()
+        .map_err(|e| format!("не удалось запустить python sim: {e}"))?;
+    if out.status.success() {
+        Ok(format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        ))
+    } else {
+        Err(format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        ))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -127,6 +192,14 @@ mod tests {
         assert!(result.ok, "stdout:\n{}\nstderr:\n{}", result.stdout, result.stderr);
         assert!(result.stdout.contains("Lean") || result.stdout.contains("Switch"));
     }
+
+    #[test]
+    fn simulation_preview_runs_gillespie() {
+        let out = run_simulation_preview("examples/switch.rea".into(), 5, Some(1))
+            .expect("simulation preview should work");
+        assert!(!out.is_empty());
+        assert!(out.to_lowercase().contains("switch") || out.contains("A") || out.contains("B"));
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -140,7 +213,12 @@ pub fn run() {
             read_model,
             save_model,
             verify_model,
-            certify_model
+            certify_model,
+            app_version,
+            check_updates,
+            download_update,
+            launch_update_installer,
+            run_simulation_preview
         ])
         .run(tauri::generate_context!())
         .expect("error while running Rea Studio");

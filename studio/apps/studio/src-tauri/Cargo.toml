@@ -1,6 +1,6 @@
 [package]
 name = "studio"
-version = "0.6.0"
+version = "0.7.0"
 description = "Rea Studio — visual proof-carrying CRN workbench"
 authors = ["Rea Lab"]
 edition = "2021"
@@ -21,3 +21,4 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 rea-engine = { path = "../../../crates/rea-engine" }
 rea-lean-bridge = { path = "../../../crates/rea-lean-bridge" }
+rea-updater = { path = "../../../crates/rea-updater" }

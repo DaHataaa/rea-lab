@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Editor, { type Monaco, type OnMount } from "@monaco-editor/react";
 import { invoke } from "@tauri-apps/api/core";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import type {
   CheckCertResult,
+  DownloadResult,
   ModelFile,
   ParseResult,
+  ReleaseAsset,
+  UpdateInfo,
   VerifyResult,
   WorkspaceInfo,
 } from "@rea/protocol";
@@ -16,6 +20,8 @@ import {
   Braces,
   CheckCircle2,
   Circle,
+  Download,
+  ExternalLink,
   FileCode2,
   FlaskConical,
   GitBranch,
@@ -25,6 +31,7 @@ import {
   Microscope,
   Network,
   Play,
+  RefreshCw,
   Save,
   Search,
   ShieldCheck,
@@ -51,6 +58,13 @@ import "./App.css";
 type Panel = "graph" | "state" | "proof" | "time";
 type Busy = "verify" | "certify" | null;
 type EditorInstance = Parameters<OnMount>[0];
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MiB`;
+}
+
 const HELP_CATEGORIES: Array<ReferenceCategory | "all"> = [
   "all",
   "language",
@@ -83,6 +97,18 @@ function App() {
   const [helpOpen, setHelpOpen] = useState(false);
   const [helpQuery, setHelpQuery] = useState("");
   const [helpCategory, setHelpCategory] = useState<ReferenceCategory | "all">("all");
+  const [appVersion, setAppVersion] = useState("0.6.0");
+  const [updateOpen, setUpdateOpen] = useState(false);
+  const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
+  const [updateError, setUpdateError] = useState("");
+  const [updateBusy, setUpdateBusy] = useState(false);
+  const [downloadingUrl, setDownloadingUrl] = useState<string | null>(null);
+  const [downloaded, setDownloaded] = useState<DownloadResult | null>(null);
+  const [installMessage, setInstallMessage] = useState("");
+  const [simSteps, setSimSteps] = useState(20);
+  const [simSeed, setSimSeed] = useState(1);
+  const [simOutput, setSimOutput] = useState("");
+  const [simBusy, setSimBusy] = useState(false);
   const toastTimer = useRef<number | null>(null);
   const editorRef = useRef<EditorInstance | null>(null);
   const monacoRef = useRef<Monaco | null>(null);
@@ -103,6 +129,70 @@ function App() {
     },
     [],
   );
+
+  const checkUpdates = useCallback(async (silent = false) => {
+    setUpdateBusy(true);
+    if (!silent) setUpdateError("");
+    try {
+      const info = await invoke<UpdateInfo>("check_updates");
+      setUpdateInfo(info);
+      setAppVersion(info.currentVersion);
+      setUpdateError("");
+    } catch (error) {
+      if (!silent) setUpdateError(String(error));
+    } finally {
+      setUpdateBusy(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void checkUpdates(true);
+    invoke<string>("app_version")
+      .then((v) => setAppVersion(v))
+      .catch(() => {});
+  }, [checkUpdates]);
+
+  const openUpdates = useCallback(() => {
+    setUpdateOpen(true);
+    setInstallMessage("");
+    void checkUpdates(false);
+  }, [checkUpdates]);
+
+  const downloadAsset = useCallback(
+    async (asset: ReleaseAsset) => {
+      setDownloadingUrl(asset.url);
+      setUpdateError("");
+      setInstallMessage("");
+      try {
+        const result = await invoke<DownloadResult>("download_update", {
+          url: asset.url,
+          fileName: asset.name,
+        });
+        setDownloaded(result);
+        notify(`Скачано: ${result.path}`);
+      } catch (error) {
+        setUpdateError(String(error));
+        notify(`Ошибка скачивания: ${String(error)}`);
+      } finally {
+        setDownloadingUrl(null);
+      }
+    },
+    [notify],
+  );
+
+  const launchInstaller = useCallback(async () => {
+    if (!downloaded) return;
+    setUpdateError("");
+    try {
+      const message = await invoke<string>("launch_update_installer", {
+        path: downloaded.path,
+      });
+      setInstallMessage(message);
+      notify("Установщик запущен");
+    } catch (error) {
+      setUpdateError(String(error));
+    }
+  }, [downloaded, notify]);
 
   const openModel = useCallback(
     async (path: string) => {
@@ -228,6 +318,25 @@ function App() {
   const handleSave = useCallback(async () => {
     if (await saveCurrent()) notify("Сохранено");
   }, [notify, saveCurrent]);
+
+  const runSimulation = useCallback(async () => {
+    if (!selectedPath) return;
+    if (dirty && !(await saveCurrent())) return;
+    setSimBusy(true);
+    setSimOutput("");
+    try {
+      const out = await invoke<string>("run_simulation_preview", {
+        path: selectedPath,
+        steps: simSteps,
+        seed: simSeed,
+      });
+      setSimOutput(out);
+    } catch (error) {
+      setSimOutput(`Ошибка симуляции: ${String(error)}`);
+    } finally {
+      setSimBusy(false);
+    }
+  }, [dirty, saveCurrent, selectedPath, simSeed, simSteps]);
 
   const handleVerify = useCallback(async () => {
     if (!selectedPath) return;
@@ -397,6 +506,19 @@ function App() {
           >
             {busy === "certify" ? <Loader2 size={14} className="spin" /> : <BadgeCheck size={14} />}
             Certify
+          </button>
+          <button
+            className={`btn update-btn ${updateInfo?.updateAvailable ? "has-update" : ""}`}
+            onClick={openUpdates}
+            title={
+              updateInfo?.updateAvailable
+                ? `Доступно обновление v${updateInfo.latestVersion}`
+                : "Проверить обновления на GitHub"
+            }
+          >
+            {updateBusy ? <Loader2 size={14} className="spin" /> : <RefreshCw size={14} />}
+            {updateInfo?.updateAvailable ? `Update v${updateInfo.latestVersion}` : "Updates"}
+            {updateInfo?.updateAvailable && <span className="update-dot" />}
           </button>
           <button
             className={`btn help-btn ${helpOpen ? "active" : ""}`}
@@ -649,29 +771,72 @@ function App() {
 
               {panel === "time" && (
                 <div className="placeholder-panel">
-                  <div className="next-card">
-                    <div className="next-card-title">
-                      <Microscope size={15} /> Time Lab
-                    </div>
-                    <p>
-                      Здесь появятся Gillespie-ансамбли, CTMC/ODE-траектории и фазовые портреты.
-                      Уже сейчас редактор читает <code>rate = r</code> из реакций.
-                    </p>
-                    {rates.length === 0 ? (
-                      <div className="empty-note">Открой модель с реакциями, чтобы увидеть скорости.</div>
-                    ) : (
-                      <div className="rate-list">
-                        {rates.map((r) => (
-                          <div className="rate-row" key={r.name}>
-                            <span className="rate-name">{r.name}</span>
-                            <div className="rate-track">
-                              <div className="rate-fill" style={{ width: `${r.pct}%` }} />
-                            </div>
-                            <span className="rate-value">{r.rate}</span>
-                          </div>
-                        ))}
+                  <div className="time-grid">
+                    <div className="next-card">
+                      <div className="next-card-title">
+                        <Microscope size={15} /> Time Lab · скорости
                       </div>
-                    )}
+                      <p>
+                        Редактор читает <code>rate = r</code> из реакций. Ниже — быстрый
+                        детерминированный Gillespie-прогон через существующий <code>rea_lang sim</code>;
+                        полноценные CTMC/ODE-графики — следующий слой.
+                      </p>
+                      {rates.length === 0 ? (
+                        <div className="empty-note">Открой модель с реакциями, чтобы увидеть скорости.</div>
+                      ) : (
+                        <div className="rate-list">
+                          {rates.map((r) => (
+                            <div className="rate-row" key={r.name}>
+                              <span className="rate-name">{r.name}</span>
+                              <div className="rate-track">
+                                <div className="rate-fill" style={{ width: `${r.pct}%` }} />
+                              </div>
+                              <span className="rate-value">{r.rate}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    <div className="next-card sim-card">
+                      <div className="next-card-title">
+                        <Play size={15} /> Gillespie preview
+                      </div>
+                      <div className="sim-controls">
+                        <label>
+                          Шагов
+                          <input
+                            type="number"
+                            min={1}
+                            max={500}
+                            value={simSteps}
+                            onChange={(e) => setSimSteps(Number(e.target.value) || 1)}
+                          />
+                        </label>
+                        <label>
+                          Seed
+                          <input
+                            type="number"
+                            value={simSeed}
+                            onChange={(e) => setSimSeed(Number(e.target.value) || 0)}
+                          />
+                        </label>
+                        <button
+                          className="btn primary"
+                          onClick={() => void runSimulation()}
+                          disabled={!selectedPath || simBusy}
+                        >
+                          {simBusy ? <Loader2 size={14} className="spin" /> : <Play size={14} />}
+                          Запустить
+                        </button>
+                      </div>
+                      {simOutput ? (
+                        <pre className="sim-output">{simOutput}</pre>
+                      ) : (
+                        <div className="empty-note">
+                          Нажми «Запустить», чтобы получить трассу Гиллеспи с выбранным seed.
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
               )}
@@ -760,6 +925,164 @@ function App() {
           </div>
         </aside>
       </div>
+
+      {updateOpen && (
+        <div className="help-overlay update-overlay" onClick={() => setUpdateOpen(false)}>
+          <aside className="help-drawer update-drawer" onClick={(e) => e.stopPropagation()}>
+            <div className="help-head">
+              <div>
+                <div className="help-title">
+                  <RefreshCw size={17} /> Центр обновлений
+                </div>
+                <div className="help-sub">
+                  GitHub Releases · установлена версия {appVersion}
+                </div>
+              </div>
+              <button
+                className="btn icon-btn"
+                onClick={() => setUpdateOpen(false)}
+                title="Закрыть"
+              >
+                <X size={15} />
+              </button>
+            </div>
+
+            <div className="update-body">
+              <div className="update-status-card">
+                <div className="update-version-row">
+                  <div>
+                    <div className="update-label">Установлено</div>
+                    <div className="update-version">v{appVersion}</div>
+                  </div>
+                  <div className="update-arrow">→</div>
+                  <div>
+                    <div className="update-label">Последний релиз</div>
+                    <div className="update-version">
+                      {updateInfo ? `v${updateInfo.latestVersion}` : "—"}
+                    </div>
+                  </div>
+                  <div className="update-spacer" />
+                  {updateBusy ? (
+                    <span className="update-badge checking">
+                      <Loader2 size={12} className="spin" /> Проверка…
+                    </span>
+                  ) : updateInfo?.updateAvailable ? (
+                    <span className="update-badge available">
+                      <Download size={12} /> Доступно обновление
+                    </span>
+                  ) : updateInfo ? (
+                    <span className="update-badge latest">
+                      <CheckCircle2 size={12} /> Последняя версия
+                    </span>
+                  ) : null}
+                </div>
+                {updateError && (
+                  <div className="update-error">
+                    <AlertTriangle size={14} /> {updateError}
+                  </div>
+                )}
+              </div>
+
+              <div className="update-actions">
+                <button
+                  className="btn"
+                  onClick={() => void checkUpdates(false)}
+                  disabled={updateBusy}
+                >
+                  {updateBusy ? <Loader2 size={14} className="spin" /> : <RefreshCw size={14} />}
+                  Проверить обновления
+                </button>
+                {updateInfo && (
+                  <button
+                    className="btn"
+                    onClick={() => {
+                      void openUrl(updateInfo.releaseUrl).catch((e) =>
+                        notify(`Не удалось открыть ссылку: ${String(e)}`),
+                      );
+                    }}
+                  >
+                    <ExternalLink size={14} /> Открыть релиз на GitHub
+                  </button>
+                )}
+              </div>
+
+              {updateInfo && (
+                <>
+                  <div className="update-section">
+                    <div className="section-kicker">
+                      <Sparkles size={13} /> {updateInfo.releaseName || "Release notes"}
+                    </div>
+                    <pre className="update-notes">{updateInfo.body || "Описание релиза отсутствует."}</pre>
+                  </div>
+
+                  <div className="update-section">
+                    <div className="section-kicker">
+                      <Download size={13} /> Артефакты релиза
+                      <span className="kicker-count">{updateInfo.assets.length}</span>
+                    </div>
+                    {updateInfo.assets.length === 0 ? (
+                      <div className="empty-note">В релизе нет загруженных файлов.</div>
+                    ) : (
+                      <div className="asset-list">
+                        {updateInfo.assets.map((asset) => {
+                          const recommended = updateInfo.recommendedAsset?.name === asset.name;
+                          return (
+                            <div
+                              className={`asset-row ${recommended ? "recommended" : ""}`}
+                              key={asset.name}
+                            >
+                              <div className="asset-info">
+                                <div className="asset-name">
+                                  {asset.name}
+                                  {recommended && <span className="asset-badge">рекомендуется</span>}
+                                </div>
+                                <div className="asset-meta">
+                                  {asset.kind.toUpperCase()} · {formatBytes(asset.size)}
+                                </div>
+                              </div>
+                              <button
+                                className={`btn ${recommended ? "primary" : ""}`}
+                                onClick={() => void downloadAsset(asset)}
+                                disabled={downloadingUrl !== null}
+                              >
+                                {downloadingUrl === asset.url ? (
+                                  <Loader2 size={14} className="spin" />
+                                ) : (
+                                  <Download size={14} />
+                                )}
+                                Скачать в приложении
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                </>
+              )}
+
+              {downloaded && (
+                <div className="downloaded-card">
+                  <div className="downloaded-title">
+                    <CheckCircle2 size={15} /> Обновление скачано
+                  </div>
+                  <code>{downloaded.path}</code>
+                  <div className="downloaded-meta">{formatBytes(downloaded.bytes)}</div>
+                  <button className="btn primary" onClick={() => void launchInstaller()}>
+                    <Play size={14} /> Запустить установщик
+                  </button>
+                  {installMessage && <div className="install-message">{installMessage}</div>}
+                </div>
+              )}
+            </div>
+
+            <div className="help-foot">
+              <span>Проверка выполняется автоматически при запуске Studio</span>
+              <span>Файл скачивается в папку Downloads</span>
+            </div>
+          </aside>
+        </div>
+      )}
 
       {helpOpen && (
         <div className="help-overlay" onClick={() => setHelpOpen(false)}>
