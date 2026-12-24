@@ -754,6 +754,43 @@ pub struct SimulationResult {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
+pub struct EnsemblePoint {
+    pub time: f64,
+    pub mean: Vec<f64>,
+    pub p10: Vec<f64>,
+    pub p50: Vec<f64>,
+    pub p90: Vec<f64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct EnsembleSpeciesSummary {
+    pub name: String,
+    pub final_mean: f64,
+    pub final_std: f64,
+    pub final_min: f64,
+    pub final_max: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct EnsembleResult {
+    pub network: String,
+    pub species: Vec<String>,
+    pub runs: usize,
+    pub requested_steps: usize,
+    pub seed: u64,
+    pub grid_points: usize,
+    pub horizon: f64,
+    pub points: Vec<EnsemblePoint>,
+    pub summaries: Vec<EnsembleSpeciesSummary>,
+    pub deadlock_runs: usize,
+    pub mean_events: f64,
+    pub mean_total_time: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
 pub struct OdePoint {
     pub time: f64,
     pub state: Vec<f64>,
@@ -808,17 +845,9 @@ fn comb_f64(n: u64, k: u32) -> f64 {
     result
 }
 
-/// Gillespie stochastic simulation on the Rust engine model (combinatorial
-/// propensities, same rule as the Python reference `rea_lang sim`), with
-/// explicit time stamps and structured trace for Studio charts.
-pub fn simulate_gillespie(
-    source: &str,
-    steps: usize,
-    seed: Option<u64>,
-) -> Result<SimulationResult, String> {
-    let model = parse_model(source)?;
+fn simulate_model(model: &Model, steps: usize, seed: u64) -> SimulationResult {
     let requested_steps = steps.clamp(1, 5000);
-    let actual_seed = seed.unwrap_or(1);
+    let actual_seed = seed;
     let mut rng = SimRng::new(actual_seed ^ 0x9e3779b97f4a7c15);
     let mut state = model.inits[0].clone();
     let mut trace = vec![SimStep {
@@ -873,14 +902,164 @@ pub fn simulate_gillespie(
             time,
         });
     }
-    Ok(SimulationResult {
-        network: model.name,
-        species: model.species,
+    SimulationResult {
+        network: model.name.clone(),
+        species: model.species.clone(),
         trace,
         total_time: time,
         deadlocked,
         requested_steps,
         seed: actual_seed,
+    }
+}
+
+/// Gillespie stochastic simulation on the Rust engine model (combinatorial
+/// propensities, same rule as the Python reference `rea_lang sim`), with
+/// explicit time stamps and structured trace for Studio charts.
+pub fn simulate_gillespie(
+    source: &str,
+    steps: usize,
+    seed: Option<u64>,
+) -> Result<SimulationResult, String> {
+    let model = parse_model(source)?;
+    Ok(simulate_model(&model, steps, seed.unwrap_or(1)))
+}
+
+fn percentile_sorted(sorted: &[f64], p: f64) -> f64 {
+    if sorted.is_empty() {
+        return 0.0;
+    }
+    if sorted.len() == 1 {
+        return sorted[0];
+    }
+    let pos = (sorted.len() - 1) as f64 * p;
+    let lo = pos.floor() as usize;
+    let hi = pos.ceil() as usize;
+    sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo as f64)
+}
+
+/// State of a trace at physical time `t` treating events as right-continuous
+/// step functions (the value after the last event with `event.time <= t`).
+fn state_at_time(trace: &[SimStep], t: f64, out: &mut [f64]) {
+    let mut idx = 0usize;
+    while idx + 1 < trace.len() && trace[idx + 1].time <= t + 1e-12 {
+        idx += 1;
+    }
+    for (slot, value) in out.iter_mut().zip(trace[idx].state.iter()) {
+        *slot = *value as f64;
+    }
+}
+
+/// Ensemble of independent Gillespie runs for the same model.
+///
+/// Seeds are `seed, seed+1, …`, so run 0 is identical to `simulate_gillespie`
+/// with that seed.  Trajectories are aligned on a physical-time grid over the
+/// ensemble horizon and summarised as mean / p10 / p50 / p90 per species,
+/// plus final-value statistics and deadlock counts.
+pub fn simulate_ensemble(
+    source: &str,
+    steps: usize,
+    runs: usize,
+    seed: Option<u64>,
+) -> Result<EnsembleResult, String> {
+    let model = parse_model(source)?;
+    let actual_runs = runs.clamp(1, 200);
+    let requested_steps = steps.clamp(1, 1000);
+    let actual_seed = seed.unwrap_or(1);
+    let runs_data: Vec<SimulationResult> = (0..actual_runs)
+        .map(|i| simulate_model(&model, requested_steps, actual_seed.wrapping_add(i as u64)))
+        .collect();
+
+    let max_time = runs_data
+        .iter()
+        .map(|r| r.total_time)
+        .fold(0.0f64, f64::max);
+    let horizon = if max_time.is_finite() && max_time > 0.0 {
+        max_time
+    } else {
+        1.0
+    };
+    let grid_points = 81usize;
+    let species_count = model.species.len();
+    let mut points = Vec::with_capacity(grid_points);
+    let mut column: Vec<f64> = Vec::with_capacity(actual_runs);
+    let mut column_sorted: Vec<f64> = Vec::with_capacity(actual_runs);
+    for g in 0..grid_points {
+        let t = horizon * g as f64 / (grid_points - 1) as f64;
+        let mut mean = Vec::with_capacity(species_count);
+        let mut p10 = Vec::with_capacity(species_count);
+        let mut p50 = Vec::with_capacity(species_count);
+        let mut p90 = Vec::with_capacity(species_count);
+        for s in 0..species_count {
+            column.clear();
+            let mut tmp = vec![0.0f64; species_count];
+            for run in &runs_data {
+                state_at_time(&run.trace, t, &mut tmp);
+                column.push(tmp[s]);
+            }
+            column_sorted.clear();
+            column_sorted.extend_from_slice(&column);
+            column_sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+            let avg = column.iter().sum::<f64>() / column.len() as f64;
+            mean.push(avg);
+            p10.push(percentile_sorted(&column_sorted, 0.10));
+            p50.push(percentile_sorted(&column_sorted, 0.50));
+            p90.push(percentile_sorted(&column_sorted, 0.90));
+        }
+        points.push(EnsemblePoint {
+            time: t,
+            mean,
+            p10,
+            p50,
+            p90,
+        });
+    }
+
+    let mut summaries = Vec::with_capacity(species_count);
+    for (s, name) in model.species.iter().enumerate() {
+        let final_values: Vec<f64> = runs_data
+            .iter()
+            .map(|r| r.trace.last().map(|step| step.state[s] as f64).unwrap_or(0.0))
+            .collect();
+        let mean = final_values.iter().sum::<f64>() / final_values.len() as f64;
+        let variance = final_values
+            .iter()
+            .map(|v| {
+                let d = v - mean;
+                d * d
+            })
+            .sum::<f64>()
+            / final_values.len() as f64;
+        let min = final_values.iter().copied().fold(f64::INFINITY, f64::min);
+        let max = final_values.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        summaries.push(EnsembleSpeciesSummary {
+            name: name.clone(),
+            final_mean: mean,
+            final_std: variance.sqrt(),
+            final_min: if min.is_finite() { min } else { 0.0 },
+            final_max: if max.is_finite() { max } else { 0.0 },
+        });
+    }
+    let deadlock_runs = runs_data.iter().filter(|r| r.deadlocked).count();
+    let total_events: usize = runs_data
+        .iter()
+        .map(|r| r.trace.len().saturating_sub(1))
+        .sum();
+    let total_time_sum: f64 = runs_data.iter().map(|r| r.total_time).sum();
+
+    Ok(EnsembleResult {
+        network: model.name,
+        species: model.species,
+        runs: actual_runs,
+        requested_steps,
+        seed: actual_seed,
+        grid_points,
+        horizon,
+        points,
+        summaries,
+        deadlock_runs,
+        mean_events: total_events as f64 / actual_runs as f64,
+        mean_total_time: total_time_sum / actual_runs as f64,
     })
 }
 
@@ -1094,6 +1273,54 @@ mod tests {
         assert_eq!(sim.trace.last().unwrap().state, vec![1, 2, 2]);
         let model = parse_model(src).unwrap();
         assert_eq!(model.reactions[0].rate, 2.0);
+    }
+
+    #[test]
+    fn ensemble_preserves_mass_and_is_deterministic() {
+        let ens = simulate_ensemble(SWITCH, 12, 16, Some(5)).unwrap();
+        assert_eq!(ens.runs, 16);
+        assert_eq!(ens.grid_points, 81);
+        assert_eq!(ens.points.len(), 81);
+        assert_eq!(ens.deadlock_runs, 0);
+        assert!((ens.points.first().unwrap().time - 0.0).abs() < 1e-12);
+        assert!((ens.points.last().unwrap().time - ens.horizon).abs() < 1e-9);
+        for point in &ens.points {
+            let total: f64 = point.mean.iter().sum();
+            assert!((total - 1.0).abs() < 1e-9, "mean total={total}");
+            for s in 0..2 {
+                assert!(point.p10[s] <= point.p50[s] + 1e-12);
+                assert!(point.p50[s] <= point.p90[s] + 1e-12);
+                assert!(point.p10[s] >= 0.0 && point.p90[s] <= 1.0);
+            }
+        }
+        let again = simulate_ensemble(SWITCH, 12, 16, Some(5)).unwrap();
+        assert_eq!(ens, again);
+        // Run 0 of the ensemble is identical to the single-run simulator.
+        let single = simulate_gillespie(SWITCH, 12, Some(5)).unwrap();
+        let one = simulate_ensemble(SWITCH, 12, 1, Some(5)).unwrap();
+        assert!((single.total_time - one.horizon).abs() < 1e-9);
+        assert_eq!(
+            one.summaries[0].final_mean,
+            single.trace.last().unwrap().state[0] as f64
+        );
+        assert!(single.total_time <= ens.horizon + 1e-9);
+    }
+
+    #[test]
+    fn ensemble_reports_deadlock_runs_and_final_stats() {
+        let src = r#"
+            network Threshold
+            species A, B, C
+            init A = 3, B = 0, C = 0
+            reaction r [rate = 2]: A -> B + C unless C >= 2
+        "#;
+        let ens = simulate_ensemble(src, 10, 8, Some(3)).unwrap();
+        assert_eq!(ens.deadlock_runs, 8);
+        assert!((ens.mean_events - 2.0).abs() < 1e-9);
+        assert!((ens.summaries[2].final_mean - 2.0).abs() < 1e-9);
+        assert_eq!(ens.summaries[2].final_std, 0.0);
+        assert_eq!(ens.summaries[0].final_min, 1.0);
+        assert_eq!(ens.summaries[0].final_max, 1.0);
     }
 
     #[test]

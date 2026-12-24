@@ -12,15 +12,18 @@ Cytoscape, с реальным разбором `.rea`, графом модел�
   счётчиками, метаданные `species · reactions · claims`, кнопка обновления
   списка, цветовые маркеры групп.
 - **Resizable layout**: перетаскиваемые разделители для браузера, инспектора,
-  границы редактор/визуализация и панели состояния; размеры сохраняются в
-  `localStorage`, двойной клик сбрасывает, кнопка maximize разворачивает граф.
+  границы редактор/визуализация, панели состояния и боковой панели Time Lab;
+  размеры сохраняются в `localStorage`, двойной клик сбрасывает, кнопка maximize
+  разворачивает панель визуализации (редактор занимает 25%).
 - **Breadcrumbs** в верхней панели (`group / file`) и адаптивный topbar.
 - **Monaco Editor** с подсветкой языка Rea, комментариями `#`/`//`/`/* */`,
-  Unicode-алиасами (`→ ≤ ≥ ∧ ∨ ¬`) и сохранением по `Ctrl/Cmd+S`.
+  Unicode-алиасами (`→ ≤ ≥ ∧ ∨ ¬`) и сохранением по `Ctrl/Cmd+S` (работает и вне
+  редактора).
 - **Rust `rea-engine`**: лёгкий парсер/модель-саммари (network, species, init,
   reactions/candidates, claims, diagnostics) — основа для LSP и визуализаций.
 - **Model Graph**: интерактивный species–reaction гиперграф на Cytoscape
-  (виды, реакции, candidate-реакции, reactant/product-связи).
+  (виды, реакции, candidate-реакции, reactant/product-связи), кнопки
+  `+ / − / fit`, авто-resize и ограничение автозума для маленьких графов.
 - **Inspector**: виды, реакции, условия `unless`/`when`, ставки, утверждения и
   диагностики в реальном времени; кликабельные диагностики переводят редактор
   к нужной строке.
@@ -48,13 +51,18 @@ Cytoscape, с реальным разбором `.rea`, графом модел�
 - **Новая модель из шаблона**: кнопка `+` в браузере или `Ctrl/Cmd+N` —
   выбор имени и шаблона (`switch`, `threshold`, `inhibitor`, `blank`), файл
   создаётся в `solutions/` и сразу открывается.
-- **Time Lab 3.0**: Rust-движок запускает Gillespie-симуляцию (комбинаторные
-  propensity, `rate`, `unless`/`when`, seed, временные метки) **и**
-  детерминированный mass-action ODE (RK4) на том же горизонте; Studio строит
-  интерактивный **ECharts-график** концентраций видов во времени — твёрдые
-  step-lines Гиллеспи + пунктирные ODE-кривые (переключатель ODE), панель
-  событий (шаг/реакция/состояние/время), скорости, badges
-  `events / t / deadlock|steps limit / seed / ODE RK4`.
+- **Time Lab 4.0**: три визуальных режима на ECharts (модульные импорты,
+  Line + Scatter + Canvas):
+  - **Траектории** — Gillespie (комбинаторные propensity, `rate`,
+    `unless`/`when`, seed, метки времени) + детерминированный mass-action ODE
+    (RK4), переключатель ODE, панель событий, dataZoom колесом;
+  - **Ансамбль** — до 200 независимых прогонов в Rust (`simulate_ensemble`):
+    средние линии всех видов, полоса **p10–p90** для выбранного вида,
+    статистика `среднее ± σ`, `min–max`, deadlock-доля, средние события/время,
+    горизонт; выбор вида кликом в боковой панели или селектором;
+  - **Фазовый портрет** — концентрации двух видов друг против друга: путь
+    Гиллеспи, ODE-кривая, маркеры `initial`/`final`, выбор осей X/Y.
+  Боковая панель (скорости/события/статистика) resizable и сохраняет ширину.
 - **State Space Explorer**: Rust-движок `rea-engine` полностью разбирает модель
   (виды, несколько `init`, sweep, `reaction`, `unless`, `when`) и выполняет BFS;
   вкладка показывает интерактивный граф состояний (Cytoscape), выбранное
@@ -68,10 +76,10 @@ Cytoscape, с реальным разбором `.rea`, графом модел�
   hover-сводками и full-sync; общий язык для Studio и будущего VS Code extension.
 - **`rea-lean-bridge`**: мост к Lean/lake и Python-эталону с фиксацией времени,
   stdout/stderr и стабильными относительными путями в сгенерированных Lean-файлах.
-- **State Space Explorer** (BFS, witness-пути/циклы) и **Time Lab**
-  (Gillespie + ODE RK4 в Rust, ECharts-график сравнения) уже работают;
-  следующие итерации добавят фазовые портреты, стохастические ансамбли и
-  SCC-разбиение.
+- **State Space Explorer** (BFS, witness-пути/циклы, zoom/fit) и **Time Lab**
+  (Gillespie + ODE RK4, ансамбль p10–p90, фазовый портрет) уже работают;
+  следующие итерации добавят CTMC, heatmap sweep’ов, SCC-разбиение и
+  сохранение экспериментов.
 
 ## Структура
 
@@ -158,11 +166,12 @@ cargo run -p rea-lsp          # LSP-сервер (stdio)
 Проверенный результат на этой машине:
 
 - `pnpm build` — успешно, `dist/` собирается;
-- `cargo test --workspace` - 31 тест Rust (engine unit + 42-модельный integration,
-  Gillespie + ODE RK4, bridge, LSP, updater, включая UAC-запуск через
+- `cargo test --workspace` - 34 теста Rust (engine unit + 42-модельный integration,
+  Gillespie + ODE RK4 + ансамбль, bridge, LSP, updater, включая UAC-запуск через
   `ShellExecuteExW`/`runas` и квотирование Windows-аргументов, Tauri-команды,
   реальный Lean build, `certify_model`, `explore_state_space`, `simulate_trace`,
-  `simulate_ode` и шаблоны новых моделей; 1 сетевой тест ignored);
+  `simulate_ensemble`, `simulate_ode` и шаблоны новых моделей; 1 сетевой тест
+  ignored);
 - `pnpm tauri build --debug --no-bundle` — собран `D:\rea-target\debug\studio.exe`;
 - приложение запускается и остаётся работать (проверено запуском на 6 секунд);
 - `rea-updater` живой тест GitHub Releases API - `latest_version=0.8.0`,
@@ -170,26 +179,22 @@ cargo run -p rea-lsp          # LSP-сервер (stdio)
 - `cargo test --workspace` покрывает engine, bridge, LSP, updater и Tauri-команды
   (включая `verify_model("examples/switch.rea")` и `run_simulation_preview`).
 
-## Релиз 0.14.1
+## Релиз 0.15.0
 
 Актуальный упакованный релиз опубликован на GitHub:
-**https://github.com/DaHataaa/rea-lab/releases/tag/v0.14.1**
+**https://github.com/DaHataaa/rea-lab/releases/tag/v0.15.0**
 
 Артефакты Windows x64:
 
-- `ReaStudio_0.14.1_x64_en-US.msi` — MSI-установщик (system-wide);
-- `ReaStudio_0.14.1_x64-setup.exe` — NSIS `perMachine` (установка в `Program Files`, требует UAC/администратора; используется для обновления в один клик);
-- `ReaStudio_0.14.1_windows_x64_portable.zip` — portable `ReaStudio.exe` + README.
+- `ReaStudio_0.15.0_x64_en-US.msi` — MSI-установщик (system-wide);
+- `ReaStudio_0.15.0_x64-setup.exe` — NSIS `perMachine` (установка в `Program Files`, требует UAC/администратора; используется для обновления в один клик);
+- `ReaStudio_0.15.0_windows_x64_portable.zip` — portable `ReaStudio.exe` + README.
 
 > Установщики `perMachine` ставят приложение в `Program Files`; при установке и
 > одно-кликовом обновлении Windows запросит права администратора (UAC).
-> В 0.14.1 запуск установщика из Studio исправлен: используется
-> `ShellExecuteExW` с verb `runas`, поэтому UAC-запрос появляется корректно
-> (в 0.14.0 обычный `CreateProcess` падал с `os error 740`).
->
-> Если у вас установлена 0.14.0, один раз запустите
-> `ReaStudio_0.14.1_x64-setup.exe` вручную (или MSI) — после этого кнопка
-> «Обновить сейчас» в Центре обновлений работает автоматически.
+> Начиная с 0.14.1 запуск установщика из Studio идёт через `ShellExecuteExW` с
+> verb `runas`, поэтому UAC-запрос появляется корректно. Пользователям 0.14.0
+> нужно один раз вручную установить 0.14.1+.
 
 В приложении работает **Центр обновлений**: автопроверка GitHub Releases при
 запуске, badge `Update vX.Y.Z`, скачивание установщика в `Downloads` и запуск
@@ -201,8 +206,8 @@ cargo run -p rea-lsp          # LSP-сервер (stdio)
    format, go-to-definition; подключение в Studio вместо локального `analyze_model`.
 2. **`rea-engine`**: портировать BFS/SCC/циклы/тупики/замкнутые множества и
    симуляцию Gillespie; отдавать события в UI.
-3. **State Space и Time Lab**: граф достижимых состояний, SCC/свидетели,
-   ODE/CTMC-траектории и ансамбли.
+3. **State Space и Time Lab**: SCC-разбиение и метрики графа, CTMC-траектории,
+   heatmap sweep’ов и сохранение экспериментов/прогонов.
 4. **Proof Inspector++**: разбор вывода Lean по утверждениям, кэш и очередь
    верификации, просмотр сертификатов/аксиом/TCB.
 5. **Synthesis / sweep lab** и ноутбуки; затем упаковка MSI/NSIS.

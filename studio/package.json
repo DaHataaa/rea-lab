@@ -1,7 +1,7 @@
 {
   "name": "rea-studio-workspace",
   "private": true,
-  "version": "0.14.1",
+  "version": "0.15.0",
   "description": "Rea Studio: visual proof-carrying CRN workbench",
   "scripts": {
     "dev": "pnpm --dir apps/studio dev",

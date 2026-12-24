@@ -8,6 +8,7 @@ import type {
   CertificateClaim,
   CheckCertResult,
   DownloadResult,
+  EnsembleResult,
   InstallNowResult,
   ModelFile,
   OdeResult,
@@ -25,6 +26,8 @@ import {
   BookOpen,
   Boxes,
   Braces,
+  ChartLine,
+  ChartScatter,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -35,6 +38,7 @@ import {
   FlaskConical,
   GitBranch,
   HelpCircle,
+  Layers,
   Loader2,
   Maximize2,
   Microscope,
@@ -53,10 +57,13 @@ import {
   X,
   XCircle,
 } from "lucide-react";
+import { EnsembleChart } from "./EnsembleChart";
 import { ModelGraph } from "./ModelGraph";
+import { PhasePortrait } from "./PhasePortrait";
 import { ResizeHandle } from "./ResizeHandle";
 import { SimulationChart } from "./SimulationChart";
 import { StateGraph } from "./StateGraph";
+import { speciesColor } from "./echarts";
 import {
   registerReaIntelligence,
   registerReaLanguage,
@@ -73,6 +80,7 @@ import "./App.css";
 type Panel = "graph" | "state" | "proof" | "time";
 type Busy = "verify" | "certify" | null;
 type ProofTab = "result" | "certs" | "tcb";
+type TimeView = "trajectories" | "ensemble" | "phase";
 type EditorInstance = Parameters<OnMount>[0];
 
 interface CertEntry {
@@ -168,7 +176,7 @@ function App() {
   const [helpOpen, setHelpOpen] = useState(false);
   const [helpQuery, setHelpQuery] = useState("");
   const [helpCategory, setHelpCategory] = useState<ReferenceCategory | "all">("all");
-  const [appVersion, setAppVersion] = useState("0.6.0");
+  const [appVersion, setAppVersion] = useState("…");
   const [updateOpen, setUpdateOpen] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [updateError, setUpdateError] = useState("");
@@ -178,8 +186,14 @@ function App() {
   const [installMessage, setInstallMessage] = useState("");
   const [simSteps, setSimSteps] = useState(20);
   const [simSeed, setSimSeed] = useState(1);
+  const [simRuns, setSimRuns] = useState(24);
   const [simulation, setSimulation] = useState<SimulationResult | null>(null);
   const [ode, setOde] = useState<OdeResult | null>(null);
+  const [ensemble, setEnsemble] = useState<EnsembleResult | null>(null);
+  const [ensembleFocus, setEnsembleFocus] = useState(0);
+  const [timeView, setTimeView] = useState<TimeView>("trajectories");
+  const [phaseX, setPhaseX] = useState(0);
+  const [phaseY, setPhaseY] = useState(1);
   const [showOde, setShowOde] = useState(true);
   const [simError, setSimError] = useState("");
   const [simBusy, setSimBusy] = useState(false);
@@ -220,11 +234,17 @@ function App() {
     170,
     360,
   );
+  const [timeSideWidth, setTimeSideWidth, adjustTimeSide] = usePersistentSize(
+    "rea.timeSideWidth",
+    248,
+    190,
+    420,
+  );
   const [centerSplit, setCenterSplit, adjustCenterSplit] = usePersistentSize(
     "rea.centerSplit",
     54,
     25,
-    82,
+    76,
   );
   const [modelQuery, setModelQuery] = useState("");
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
@@ -234,6 +254,7 @@ function App() {
   const editorRef = useRef<EditorInstance | null>(null);
   const monacoRef = useRef<Monaco | null>(null);
   const analysisRef = useRef<ParseResult | null>(null);
+  const handleSaveRef = useRef<() => void>(() => {});
   analysisRef.current = analysis;
 
   const notify = useCallback((message: string) => {
@@ -368,6 +389,10 @@ function App() {
         setHighlightCycle(false);
         setSimulation(null);
         setOde(null);
+        setEnsemble(null);
+        setEnsembleFocus(0);
+        setPhaseX(0);
+        setPhaseY(parsed.species.length > 1 ? 1 : 0);
         setSimError("");
         setInitIndex(0);
         setSpaceError("");
@@ -467,7 +492,11 @@ function App() {
         (target.tagName === "INPUT" ||
           target.tagName === "TEXTAREA" ||
           target.isContentEditable);
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "p") {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+        event.preventDefault();
+        // Monaco has its own Ctrl/Cmd+S command; avoid saving twice there.
+        if (!target?.closest(".monaco-editor")) void handleSaveRef.current();
+      } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "p") {
         event.preventDefault();
         modelSearchRef.current?.focus();
         modelSearchRef.current?.select();
@@ -483,6 +512,7 @@ function App() {
       } else if (event.key === "Escape") {
         setHelpOpen(false);
         setUpdateOpen(false);
+        setNewModelOpen(false);
       } else if (event.key === "?" && !typing && !event.ctrlKey && !event.metaKey && !event.altKey) {
         event.preventDefault();
         setHelpOpen(true);
@@ -533,6 +563,7 @@ function App() {
   const handleSave = useCallback(async () => {
     if (await saveCurrent()) notify("Сохранено");
   }, [notify, saveCurrent]);
+  handleSaveRef.current = handleSave;
 
   const runStateSpace = useCallback(
     async (capValue = spaceCap, initValue = initIndex) => {
@@ -564,32 +595,47 @@ function App() {
     if (!selectedPath) return;
     setSimBusy(true);
     setSimError("");
+    const steps = Math.min(5000, Math.max(1, Math.trunc(simSteps) || 1));
+    const seed = Math.min(2147483647, Math.max(0, Math.trunc(simSeed) || 0));
+    const runs = Math.min(200, Math.max(1, Math.trunc(simRuns) || 1));
     try {
       const result = await invoke<SimulationResult>("simulate_trace", {
         source: content,
-        steps: simSteps,
-        seed: simSeed,
+        steps,
+        seed,
       });
       setSimulation(result);
-      try {
-        const odeTotal = Math.max(2, result.totalTime * 1.15);
-        const odeResult = await invoke<OdeResult>("simulate_ode", {
+      const [odeOutcome, ensembleOutcome] = await Promise.allSettled([
+        invoke<OdeResult>("simulate_ode", {
           source: content,
-          totalTime: odeTotal,
+          totalTime: Math.max(2, result.totalTime * 1.15),
           points: 160,
-        });
-        setOde(odeResult);
-      } catch {
-        setOde(null);
+        }),
+        invoke<EnsembleResult>("simulate_ensemble", {
+          source: content,
+          steps: Math.min(steps, 1000),
+          runs,
+          seed,
+        }),
+      ]);
+      setOde(odeOutcome.status === "fulfilled" ? odeOutcome.value : null);
+      if (ensembleOutcome.status === "fulfilled") {
+        setEnsemble(ensembleOutcome.value);
+        setEnsembleFocus((prev) =>
+          Math.min(prev, Math.max(0, ensembleOutcome.value.species.length - 1)),
+        );
+      } else {
+        setEnsemble(null);
       }
     } catch (error) {
       setSimError(String(error));
       setSimulation(null);
       setOde(null);
+      setEnsemble(null);
     } finally {
       setSimBusy(false);
     }
-  }, [content, selectedPath, simSeed, simSteps]);
+  }, [content, selectedPath, simRuns, simSeed, simSteps]);
 
   const handleVerify = useCallback(async () => {
     if (!selectedPath) return;
@@ -710,7 +756,7 @@ function App() {
     editorRef.current = editor;
     monacoRef.current = monaco;
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
-      void handleSave();
+      void handleSaveRef.current();
     });
   };
 
@@ -761,6 +807,26 @@ function App() {
     return rows.map((r) => ({ ...r, pct: Math.max(6, (r.rate / max) * 100) }));
   }, [analysis]);
 
+  const timeSpecies = simulation?.species ?? analysis?.species ?? [];
+  const safePhaseX = Math.min(phaseX, Math.max(0, timeSpecies.length - 1));
+  const safePhaseY = Math.min(phaseY, Math.max(0, timeSpecies.length - 1));
+  const safeEnsembleFocus = ensemble
+    ? Math.min(ensembleFocus, Math.max(0, ensemble.species.length - 1))
+    : 0;
+  const ensembleMaxFinal = Math.max(
+    1,
+    ...(ensemble?.summaries ?? []).map((s) => s.finalMax),
+  );
+  const handlePhaseChange = (axis: "x" | "y", value: number) => {
+    const otherIndex = timeSpecies.findIndex((_, idx) => idx !== value);
+    if (axis === "x") {
+      setPhaseX(value);
+      if (value === safePhaseY) setPhaseY(otherIndex >= 0 ? otherIndex : 0);
+    } else {
+      setPhaseY(value);
+      if (value === safePhaseX) setPhaseX(otherIndex >= 0 ? otherIndex : 0);
+    }
+  };
   const pathSegments = selectedPath.split("/");
   const selectedFileName = pathSegments.length > 0 ? pathSegments[pathSegments.length - 1] : "";
   const selectedGroupPath = pathSegments.slice(0, -1).join("/");
@@ -1128,10 +1194,14 @@ function App() {
               </span>
               <button
                 className="btn tiny panel-max-btn"
-                onClick={() => setCenterSplit(centerSplit > 70 ? 52 : 82)}
-                title={centerSplit > 70 ? "Вернуть редактору место" : "Развернуть панель графа"}
+                onClick={() => setCenterSplit(centerSplit <= 32 ? 52 : 25)}
+                title={
+                  centerSplit <= 32
+                    ? "Вернуть редактору место"
+                    : "Развернуть панель визуализации"
+                }
               >
-                {centerSplit > 70 ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+                {centerSplit <= 32 ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
               </button>
             </div>
 
@@ -1656,58 +1726,206 @@ function App() {
               {panel === "time" && (
                 <div className="time-panel">
                   <div className="time-toolbar">
-                    <div className="time-toolbar-title">
-                      <Microscope size={15} /> Time Lab · Gillespie
-                    </div>
-                    <div className="sim-controls">
-                      <label>
-                        Шагов
-                        <input
-                          type="number"
-                          min={1}
-                          max={5000}
-                          value={simSteps}
-                          onChange={(e) => setSimSteps(Number(e.target.value) || 1)}
-                        />
-                      </label>
-                      <label>
-                        Seed
-                        <input
-                          type="number"
-                          value={simSeed}
-                          onChange={(e) => setSimSeed(Number(e.target.value) || 0)}
-                        />
-                      </label>
-                      <button
-                        className="btn primary"
-                        onClick={() => void runSimulation()}
-                        disabled={!selectedPath || simBusy}
-                      >
-                        {simBusy ? <Loader2 size={14} className="spin" /> : <Play size={14} />}
-                        Запустить
-                      </button>
-                      {ode && (
-                        <label className="ode-toggle" title="Показать детерминированную ODE-траекторию (RK4)">
-                          <input
-                            type="checkbox"
-                            checked={showOde}
-                            onChange={(e) => setShowOde(e.target.checked)}
-                          />
-                          ODE
-                        </label>
+                    <div className="time-toolbar-head">
+                      <div className="time-toolbar-title">
+                        <Microscope size={15} /> Time Lab
+                      </div>
+                      <div className="time-view-tabs" role="tablist" aria-label="Режим Time Lab">
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={timeView === "trajectories"}
+                          className={`time-view-tab ${timeView === "trajectories" ? "active" : ""}`}
+                          onClick={() => setTimeView("trajectories")}
+                          title="Гиллеспи и ODE-траектории во времени"
+                        >
+                          <ChartLine size={13} /> Траектории
+                        </button>
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={timeView === "ensemble"}
+                          className={`time-view-tab ${timeView === "ensemble" ? "active" : ""}`}
+                          onClick={() => setTimeView("ensemble")}
+                          title="Ансамбль независимых Gillespie-прогонов: средние и p10–p90"
+                        >
+                          <Layers size={13} /> Ансамбль
+                        </button>
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={timeView === "phase"}
+                          className={`time-view-tab ${timeView === "phase" ? "active" : ""}`}
+                          onClick={() => setTimeView("phase")}
+                          title="Фазовый портрет: концентрации двух видов друг против друга"
+                        >
+                          <ChartScatter size={13} /> Фазовый портрет
+                        </button>
+                      </div>
+                      <div className="time-toolbar-spacer" />
+                      {simulation && (
+                        <div className="state-chips">
+                          <span className="stat-chip">{simulation.trace.length - 1} events</span>
+                          <span className="stat-chip">t = {simulation.totalTime.toFixed(2)}</span>
+                          <span
+                            className={`stat-chip ${simulation.deadlocked ? "warn" : ""}`}
+                          >
+                            {simulation.deadlocked ? "deadlock" : "steps limit"}
+                          </span>
+                          <span className="stat-chip">seed {simulation.seed}</span>
+                          {timeView === "ensemble" && ensemble && (
+                            <span className="stat-chip cycle">{ensemble.runs} прогонов</span>
+                          )}
+                          {timeView !== "ensemble" && ode && (
+                            <span className="stat-chip cycle">ODE {ode.method}</span>
+                          )}
+                        </div>
                       )}
                     </div>
-                    {simulation && (
-                      <div className="state-chips">
-                        <span className="stat-chip">{simulation.trace.length - 1} events</span>
-                        <span className="stat-chip">t = {simulation.totalTime.toFixed(2)}</span>
-                        <span className={`stat-chip ${simulation.deadlocked ? "warn" : ""}`}>
-                          {simulation.deadlocked ? "deadlock" : "steps limit"}
-                        </span>
-                        <span className="stat-chip">seed {simulation.seed}</span>
-                        {ode && <span className="stat-chip cycle">ODE {ode.method}</span>}
+
+                    <div className="time-toolbar-controls">
+                      <div className="sim-controls">
+                        <label>
+                          Шагов
+                          <input
+                            type="number"
+                            min={1}
+                            max={5000}
+                            step={1}
+                            value={simSteps}
+                            onChange={(e) =>
+                              setSimSteps(
+                                Math.min(
+                                  5000,
+                                  Math.max(1, Math.trunc(Number(e.target.value)) || 1),
+                                ),
+                              )
+                            }
+                          />
+                        </label>
+                        <label>
+                          Seed
+                          <input
+                            type="number"
+                            min={0}
+                            step={1}
+                            value={simSeed}
+                            onChange={(e) =>
+                              setSimSeed(
+                                Math.min(
+                                  2147483647,
+                                  Math.max(0, Math.trunc(Number(e.target.value)) || 0),
+                                ),
+                              )
+                            }
+                          />
+                        </label>
+                        {timeView === "ensemble" && (
+                          <label title="Число независимых Gillespie-прогонов">
+                            Прогонов
+                            <input
+                              type="number"
+                              min={1}
+                              max={200}
+                              step={1}
+                              value={simRuns}
+                              onChange={(e) =>
+                                setSimRuns(
+                                  Math.min(
+                                    200,
+                                    Math.max(1, Math.trunc(Number(e.target.value)) || 1),
+                                  ),
+                                )
+                              }
+                            />
+                          </label>
+                        )}
+                        <button
+                          className="btn primary"
+                          onClick={() => void runSimulation()}
+                          disabled={!selectedPath || simBusy}
+                        >
+                          {simBusy ? (
+                            <Loader2 size={14} className="spin" />
+                          ) : (
+                            <Play size={14} />
+                          )}
+                          Запустить
+                        </button>
+                        {timeView !== "ensemble" && (ode || simulation) && (
+                          <label
+                            className="ode-toggle"
+                            title="Показать детерминированную траекторию (RK4)"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={showOde}
+                              onChange={(e) => setShowOde(e.target.checked)}
+                            />
+                            ODE
+                          </label>
+                        )}
                       </div>
-                    )}
+
+                      {timeView === "phase" && (
+                        <div className="phase-selectors">
+                          {timeSpecies.length < 2 ? (
+                            <span className="phase-hint">Для фазового портрета нужно минимум 2 вида</span>
+                          ) : (
+                            <>
+                              <label className="time-select">
+                                X
+                                <select
+                                  value={safePhaseX}
+                                  onChange={(e) => handlePhaseChange("x", Number(e.target.value))}
+                                >
+                                  {timeSpecies.map((name, idx) => (
+                                    <option key={name} value={idx}>
+                                      {name}
+                                    </option>
+                                  ))}
+                                </select>
+                              </label>
+                              <span className="phase-vs">×</span>
+                              <label className="time-select">
+                                Y
+                                <select
+                                  value={safePhaseY}
+                                  onChange={(e) => handlePhaseChange("y", Number(e.target.value))}
+                                >
+                                  {timeSpecies.map((name, idx) => (
+                                    <option key={name} value={idx}>
+                                      {name}
+                                    </option>
+                                  ))}
+                                </select>
+                              </label>
+                            </>
+                          )}
+                        </div>
+                      )}
+
+                      {timeView === "ensemble" && ensemble && (
+                        <div className="phase-selectors">
+                          <label
+                            className="time-select"
+                            title="Вид, для которого рисуется полоса p10–p90"
+                          >
+                            Полоса p10–p90
+                            <select
+                              value={safeEnsembleFocus}
+                              onChange={(e) => setEnsembleFocus(Number(e.target.value))}
+                            >
+                              {ensemble.species.map((name, idx) => (
+                                <option key={name} value={idx}>
+                                  {name}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        </div>
+                      )}
+                    </div>
                   </div>
 
                   {simError && (
@@ -1718,7 +1936,39 @@ function App() {
 
                   <div className="time-main">
                     <div className="time-chart-card">
-                      {simulation ? (
+                      {timeView === "ensemble" ? (
+                        ensemble ? (
+                          <EnsembleChart ensemble={ensemble} focus={safeEnsembleFocus} />
+                        ) : (
+                          <div className="time-chart-empty">
+                            <Layers size={22} />
+                            <p>
+                              Нажми «Запустить», чтобы получить ансамбль из{" "}
+                              <b>{simRuns}</b> независимых Gillespie-прогонов: средние
+                              траектории всех видов и полосу p10–p90 для выбранного вида.
+                            </p>
+                          </div>
+                        )
+                      ) : timeView === "phase" ? (
+                        simulation && timeSpecies.length >= 2 ? (
+                          <PhasePortrait
+                            simulation={simulation}
+                            ode={ode}
+                            showOde={showOde}
+                            xIndex={safePhaseX}
+                            yIndex={safePhaseY}
+                          />
+                        ) : (
+                          <div className="time-chart-empty">
+                            <ChartScatter size={22} />
+                            <p>
+                              {simulation
+                                ? "Для фазового портрета нужно минимум два вида."
+                                : "Нажми «Запустить», чтобы построить фазовый портрет: концентрации двух видов друг против друга, траектория Гиллеспи и ODE-кривая."}
+                            </p>
+                          </div>
+                        )
+                      ) : simulation ? (
                         <SimulationChart
                           simulation={simulation}
                           ode={ode}
@@ -1735,45 +1985,158 @@ function App() {
                         </div>
                       )}
                     </div>
-                    <aside className="time-side">
-                      <div className="section-kicker">
-                        <FlaskConical size={12} /> Скорости
-                      </div>
-                      {rates.length === 0 ? (
-                        <div className="empty-note">Открой модель с реакциями.</div>
-                      ) : (
-                        <div className="rate-list">
-                          {rates.map((r) => (
-                            <div className="rate-row compact" key={r.name}>
-                              <span className="rate-name">{r.name}</span>
-                              <div className="rate-track">
-                                <div className="rate-fill" style={{ width: `${r.pct}%` }} />
-                              </div>
-                              <span className="rate-value">{r.rate}</span>
+
+                    <ResizeHandle
+                      orientation="vertical"
+                      onDrag={(delta) => adjustTimeSide(-delta)}
+                      onDoubleClick={() => setTimeSideWidth(248)}
+                      title="Ширина панели Time Lab · двойной клик — сбросить"
+                    />
+
+                    <aside
+                      className="time-side"
+                      style={{ width: timeSideWidth, flexBasis: timeSideWidth }}
+                    >
+                      {timeView === "ensemble" ? (
+                        ensemble ? (
+                          <>
+                            <div className="section-kicker">
+                              <Layers size={12} /> Ансамбль
+                              <span className="kicker-count">
+                                {ensemble.runs} прогонов
+                              </span>
                             </div>
-                          ))}
-                        </div>
-                      )}
-                      {simulation && (
-                        <>
-                          <div className="section-kicker sim-events-kicker">
-                            <Play size={12} /> События
-                            <span className="kicker-count">
-                              {simulation.trace.length - 1}
-                            </span>
+                            <div className="ensemble-stats">
+                              <div className="ensemble-stat">
+                                <span>Deadlock</span>
+                                <b className={ensemble.deadlockRuns > 0 ? "warn" : ""}>
+                                  {ensemble.deadlockRuns}/{ensemble.runs}
+                                </b>
+                              </div>
+                              <div className="ensemble-stat">
+                                <span>Событий (ср.)</span>
+                                <b>{ensemble.meanEvents.toFixed(1)}</b>
+                              </div>
+                              <div className="ensemble-stat">
+                                <span>Время (ср.)</span>
+                                <b>{ensemble.meanTotalTime.toFixed(2)}</b>
+                              </div>
+                              <div className="ensemble-stat">
+                                <span>Горизонт</span>
+                                <b>{ensemble.horizon.toFixed(2)}</b>
+                              </div>
+                            </div>
+                            <div className="section-kicker sim-events-kicker">
+                              Финал: среднее ± σ
+                            </div>
+                            <div className="ensemble-species-list">
+                              {ensemble.summaries.map((s, idx) => {
+                                const left = (s.finalMin / ensembleMaxFinal) * 100;
+                                const width = Math.max(
+                                  2,
+                                  ((s.finalMax - s.finalMin) / ensembleMaxFinal) * 100,
+                                );
+                                const dot = (s.finalMean / ensembleMaxFinal) * 100;
+                                return (
+                                  <button
+                                    type="button"
+                                    key={s.name}
+                                    className={`ensemble-species-row ${
+                                      safeEnsembleFocus === idx ? "active" : ""
+                                    }`}
+                                    onClick={() => setEnsembleFocus(idx)}
+                                    title="Показать полосу p10–p90 для этого вида"
+                                  >
+                                    <span className="ensemble-species-head">
+                                      <span className="ensemble-species-name">
+                                        <i style={{ background: speciesColor(idx) }} />
+                                        {s.name}
+                                      </span>
+                                      <span className="ensemble-species-value">
+                                        {s.finalMean.toFixed(2)}{" "}
+                                        <small>± {s.finalStd.toFixed(2)}</small>
+                                      </span>
+                                    </span>
+                                    <span className="ensemble-range-track">
+                                      <span
+                                        className="ensemble-range-fill"
+                                        style={{
+                                          left: `${left}%`,
+                                          width: `${Math.min(100 - left, width)}%`,
+                                          background: speciesColor(idx),
+                                        }}
+                                      />
+                                      <span
+                                        className="ensemble-range-dot"
+                                        style={{
+                                          left: `${Math.min(100, Math.max(0, dot))}%`,
+                                          background: speciesColor(idx),
+                                        }}
+                                      />
+                                    </span>
+                                    <span className="ensemble-species-sub">
+                                      min {s.finalMin.toFixed(0)} · max {s.finalMax.toFixed(0)}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                            <div className="ensemble-hint">
+                              Клик по виду выбирает полосу p10–p90 на графике. Средние всех
+                              видов показаны линиями.
+                            </div>
+                          </>
+                        ) : (
+                          <div className="empty-note">
+                            Запусти симуляцию, чтобы построить ансамбль: средние траектории и
+                            разброс p10–p90 по {simRuns} прогонам.
                           </div>
-                          <div className="sim-events">
-                            {simulation.trace.slice(1).map((step, idx) => (
-                              <div className="sim-event" key={`${step.step}-${idx}`}>
-                                <span className="sim-event-step">#{step.step}</span>
-                                <b>{step.reactionName ?? "—"}</b>
-                                <code>{step.state.join(",")}</code>
-                                <span className="sim-event-time">
-                                  {step.time.toFixed(2)}
+                        )
+                      ) : (
+                        <>
+                          <div className="section-kicker">
+                            <FlaskConical size={12} /> Скорости
+                          </div>
+                          {rates.length === 0 ? (
+                            <div className="empty-note">Открой модель с реакциями.</div>
+                          ) : (
+                            <div className="rate-list">
+                              {rates.map((r) => (
+                                <div className="rate-row compact" key={r.name}>
+                                  <span className="rate-name">{r.name}</span>
+                                  <div className="rate-track">
+                                    <div
+                                      className="rate-fill"
+                                      style={{ width: `${r.pct}%` }}
+                                    />
+                                  </div>
+                                  <span className="rate-value">{r.rate}</span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                          {simulation && (
+                            <>
+                              <div className="section-kicker sim-events-kicker">
+                                <Play size={12} /> События
+                                <span className="kicker-count">
+                                  {simulation.trace.length - 1}
                                 </span>
                               </div>
-                            ))}
-                          </div>
+                              <div className="sim-events">
+                                {simulation.trace.slice(1).map((step, idx) => (
+                                  <div className="sim-event" key={`${step.step}-${idx}`}>
+                                    <span className="sim-event-step">#{step.step}</span>
+                                    <b>{step.reactionName ?? "—"}</b>
+                                    <code>{step.state.join(",")}</code>
+                                    <span className="sim-event-time">
+                                      {step.time.toFixed(2)}
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+                            </>
+                          )}
                         </>
                       )}
                     </aside>

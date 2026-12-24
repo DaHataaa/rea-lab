@@ -1,23 +1,13 @@
 import { useEffect, useRef } from "react";
-import * as echarts from "echarts";
+import type { EChartsCoreOption } from "echarts/core";
 import type { OdeResult, SimulationResult } from "@rea/protocol";
+import echarts, { CHART_PALETTE, speciesColor } from "./echarts";
 
 interface SimulationChartProps {
   simulation: SimulationResult;
   ode: OdeResult | null;
   showOde: boolean;
 }
-
-const PALETTE = [
-  "#4cc9f0",
-  "#f472b6",
-  "#fbbf24",
-  "#34d399",
-  "#a78bfa",
-  "#fb7185",
-  "#60a5fa",
-  "#f97316",
-];
 
 /** Interactive species-vs-time chart for Gillespie + deterministic ODE traces. */
 export function SimulationChart({
@@ -43,9 +33,10 @@ export function SimulationChart({
         Number(step.time.toFixed(6)),
         step.state[idx] ?? 0,
       ]),
-      lineStyle: { width: 2, color: PALETTE[idx % PALETTE.length] },
-      itemStyle: { color: PALETTE[idx % PALETTE.length] },
+      lineStyle: { width: 2, color: speciesColor(idx) },
+      itemStyle: { color: speciesColor(idx) },
       emphasis: { focus: "series" as const },
+      z: 3,
     }));
     if (showOde && ode) {
       ode.species.forEach((name, idx) => {
@@ -62,18 +53,19 @@ export function SimulationChart({
           lineStyle: {
             width: 1.6,
             type: "dashed",
-            color: PALETTE[idx % PALETTE.length],
+            color: speciesColor(idx),
             opacity: 0.9,
           },
-          itemStyle: { color: PALETTE[idx % PALETTE.length] },
+          itemStyle: { color: speciesColor(idx) },
           emphasis: { focus: "series" as const },
+          z: 2,
         });
       });
     }
-    chart.setOption({
+    const option = {
       backgroundColor: "transparent",
       animationDuration: 260,
-      color: PALETTE,
+      color: CHART_PALETTE,
       tooltip: {
         trigger: "axis",
         backgroundColor: "rgba(10,16,24,0.96)",
@@ -86,8 +78,11 @@ export function SimulationChart({
         type: "scroll",
         textStyle: { color: "#9fb5cc", fontSize: 10 },
         inactiveColor: "#4b5f74",
+        pageTextStyle: { color: "#7c91a8" },
+        pageIconColor: "#7c91a8",
+        pageIconInactiveColor: "#39495a",
       },
-      grid: { left: 44, right: 16, top: 34, bottom: 28 },
+      grid: { left: 48, right: 18, top: 36, bottom: 30 },
       xAxis: {
         type: "value",
         name: "time",
@@ -105,8 +100,10 @@ export function SimulationChart({
         axisLabel: { color: "#7c91a8", fontSize: 9 },
         splitLine: { lineStyle: { color: "#152231" } },
       },
+      dataZoom: [{ type: "inside", xAxisIndex: 0, filterMode: "none" }],
       series,
-    });
+    };
+    chart.setOption(option as EChartsCoreOption);
     const resize = () => chart.resize();
     const observer = new ResizeObserver(resize);
     observer.observe(container);

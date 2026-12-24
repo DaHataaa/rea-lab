@@ -853,7 +853,8 @@ JupyterLab удобен для ноутбуков, но не является ID
 - **Monaco Editor** с подсветкой Rea, комментариями и Unicode-алиасами;
 - **Rust `rea-engine`**: парсер/саммари модели (network, species, init, reactions,
   candidates, claims, diagnostics);
-- **Model Graph** — интерактивный species–reaction гиперграф;
+- **Model Graph** — интерактивный species–reaction гиперграф с zoom/fit и
+  авто-пересчётом при изменении размеров панели;
 - **Inspector** — виды, реакции, условия, ставки, утверждения, диагностика
   (кликабельная, с переходом к строке);
 - **Rea Reference & Help** (`F1` / `?` / кнопка Help) — поисковая справка по
@@ -868,8 +869,9 @@ JupyterLab удобен для ноутбуков, но не является ID
   `Update vX.Y.Z`, кнопка «Обновить сейчас» (UAC-запуск через
   `ShellExecuteExW`/`runas`, пассивная установка + автоперезапуск через NSIS
   `/P /UPDATE /R`, либо passive MSI) и ручное скачивание в `Downloads`;
-  **Time Lab 3.0** — Rust Gillespie-симуляция + детерминированный ODE (RK4) и
-  интерактивный ECharts-график сравнения траекторий с панелью событий;
+  **Time Lab 4.0** — три режима на ECharts: траектории Гиллеспи + ODE RK4,
+  ансамбль до 200 прогонов со средними и полосой p10–p90, фазовый портрет двух
+  видов; resizable-панель событий/скоростей/статистики;
 - **Новая модель из шаблона** (`+` / `Ctrl+N`) с созданием в `solutions/` и
   мгновенным открытием;
 - **State Space Explorer**: Rust-парсер полной модели и BFS достижимых
@@ -878,15 +880,17 @@ JupyterLab удобен для ноутбуков, но не является ID
   реакциями и явный witnesses-цикл; установщик ставит Studio в `Program Files`
   (`perMachine`);
 - **Удобная навигация и layout**: resizable-панели (браузер, инспектор,
-  редактор/граф, панель состояния) с сохранением размеров, maximize-кнопка,
-  поиск моделей `Ctrl+P`, сворачиваемые группы с метаданными и breadcrumbs;
+  редактор/визуализация, панель состояния, Time Lab sidebar) с сохранением
+  размеров, maximize-кнопка разворачивает панель визуализации, поиск моделей
+  `Ctrl+P`, сворачиваемые группы с метаданными и breadcrumbs;
 - **`rea-lsp`** на `tower-lsp` (диагностика/hover/full-sync) и **`rea-lean-bridge`**;
 - **Time Lab / State Space** — полноценные исследовательские панели: Gillespie +
-  ODE RK4 на ECharts и BFS-граф состояний с witness-путями и циклами.
+  ODE RK4, ансамбль p10–p90 и фазовый портрет на ECharts; BFS-граф состояний с
+  witness-путями, циклами и zoom/fit.
 
 Подробности запуска, установленного окружения и локального GNU/LLVM workaround —
 в [`studio/README.md`](studio/README.md). Актуальный упакованный релиз:
-[Rea Studio v0.14.1](https://github.com/DaHataaa/rea-lab/releases/tag/v0.14.1)
+[Rea Studio v0.15.0](https://github.com/DaHataaa/rea-lab/releases/tag/v0.15.0)
 (MSI, NSIS setup perMachine в Program Files, portable zip + встроенный центр обновлений).
 
 ---

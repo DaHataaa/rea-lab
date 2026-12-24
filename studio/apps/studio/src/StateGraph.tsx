@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import cytoscape from "cytoscape";
+import { Maximize2, Minus, Plus } from "lucide-react";
 import type { StateSpaceResult } from "@rea/protocol";
 
 interface StateGraphProps {
@@ -82,9 +83,13 @@ const stateStyle: cytoscape.StylesheetJson = [
     style: {
       "border-width": 4,
       "border-color": "#fbbf24",
-      "background-color": "#fbbf24",
-      color: "#0b1118",
       "z-index": 12,
+    },
+  },
+  {
+    selector: "node.highlight:selected",
+    style: {
+      "border-color": "#ffffff",
     },
   },
   {
@@ -159,7 +164,23 @@ export function StateGraph({
       onSelectRef.current(Number(id.slice(1)));
     });
     cyRef.current = cy;
+    // Keep the Cytoscape canvas in sync with resizable panels and maximise,
+    // re-fitting (with a zoom cap for tiny graphs) so nothing gets clipped.
+    const fitCapped = () => {
+      cy.fit(undefined, 36);
+      if (cy.zoom() > 1.5) {
+        cy.zoom(1.5);
+        cy.center();
+      }
+    };
+    fitCapped();
+    const observer = new ResizeObserver(() => {
+      cy.resize();
+      fitCapped();
+    });
+    observer.observe(container);
     return () => {
+      observer.disconnect();
       cy.destroy();
       cyRef.current = null;
     };
@@ -189,5 +210,56 @@ export function StateGraph({
     }
   }, [highlightNodes, highlightEdges, space]);
 
-  return <div ref={containerRef} className="state-graph-canvas" />;
+  const zoomBy = (factor: number) => {
+    const cy = cyRef.current;
+    const container = containerRef.current;
+    if (!cy || !container) return;
+    const rect = container.getBoundingClientRect();
+    const level = Math.min(4, Math.max(0.1, cy.zoom() * factor));
+    cy.zoom({ level, renderedPosition: { x: rect.width / 2, y: rect.height / 2 } });
+  };
+
+  const fitGraph = () => {
+    const cy = cyRef.current;
+    if (!cy) return;
+    cy.fit(undefined, 36);
+    if (cy.zoom() > 1.5) {
+      cy.zoom(1.5);
+      cy.center();
+    }
+  };
+
+  return (
+    <div className="state-graph-wrap">
+      <div ref={containerRef} className="state-graph-canvas" />
+      {space.states.length > 0 && (
+        <div className="graph-controls" role="group" aria-label="Масштаб графа состояний">
+          <button
+            type="button"
+            className="graph-ctl"
+            onClick={() => zoomBy(1.25)}
+            title="Приблизить"
+          >
+            <Plus size={13} />
+          </button>
+          <button
+            type="button"
+            className="graph-ctl"
+            onClick={() => zoomBy(0.8)}
+            title="Отдалить"
+          >
+            <Minus size={13} />
+          </button>
+          <button
+            type="button"
+            className="graph-ctl"
+            onClick={fitGraph}
+            title="Вписать граф в панель"
+          >
+            <Maximize2 size={12} />
+          </button>
+        </div>
+      )}
+    </div>
+  );
 }

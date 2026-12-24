@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import cytoscape from "cytoscape";
+import { Maximize2, Minus, Plus } from "lucide-react";
 import type { ParseResult } from "@rea/protocol";
 
 interface ModelGraphProps {
@@ -82,6 +83,7 @@ const graphStyle: cytoscape.StylesheetJson = [
 
 export function ModelGraph({ analysis }: ModelGraphProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const cyRef = useRef<cytoscape.Core | null>(null);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -136,8 +138,49 @@ export function ModelGraph({ analysis }: ModelGraphProps) {
       },
       wheelSensitivity: 0.2,
     });
-    return () => cy.destroy();
+    cyRef.current = cy;
+    // Small graphs would otherwise be zoomed to 300%+ when the panel is
+    // expanded; cap the automatic fit so nodes keep a comfortable size.
+    const fitCapped = () => {
+      cy.fit(undefined, 36);
+      if (cy.zoom() > 1.35) {
+        cy.zoom(1.35);
+        cy.center();
+      }
+    };
+    fitCapped();
+    // Cytoscape uses a fixed pixel canvas; without resize()+fit it stays
+    // clipped or mis-centred after dragging the editor split or maximising.
+    const observer = new ResizeObserver(() => {
+      cy.resize();
+      fitCapped();
+    });
+    observer.observe(container);
+    return () => {
+      observer.disconnect();
+      cy.destroy();
+      cyRef.current = null;
+    };
   }, [analysis]);
+
+  const zoomBy = (factor: number) => {
+    const cy = cyRef.current;
+    const container = containerRef.current;
+    if (!cy || !container) return;
+    const rect = container.getBoundingClientRect();
+    const level = Math.min(3.5, Math.max(0.12, cy.zoom() * factor));
+    cy.zoom({ level, renderedPosition: { x: rect.width / 2, y: rect.height / 2 } });
+  };
+
+  const fitGraph = () => {
+    const cy = cyRef.current;
+    if (!cy) return;
+    cy.fit(undefined, 36);
+    if (cy.zoom() > 1.35) {
+      cy.zoom(1.35);
+      cy.center();
+    }
+  };
 
   const empty = !analysis || analysis.species.length === 0;
   return (
@@ -146,6 +189,34 @@ export function ModelGraph({ analysis }: ModelGraphProps) {
       {empty && (
         <div className="graph-empty">
           Open a Rea model to build the species–reaction hypergraph
+        </div>
+      )}
+      {!empty && (
+        <div className="graph-controls" role="group" aria-label="Масштаб графа модели">
+          <button
+            type="button"
+            className="graph-ctl"
+            onClick={() => zoomBy(1.25)}
+            title="Приблизить"
+          >
+            <Plus size={13} />
+          </button>
+          <button
+            type="button"
+            className="graph-ctl"
+            onClick={() => zoomBy(0.8)}
+            title="Отдалить"
+          >
+            <Minus size={13} />
+          </button>
+          <button
+            type="button"
+            className="graph-ctl"
+            onClick={fitGraph}
+            title="Вписать граф в панель"
+          >
+            <Maximize2 size={12} />
+          </button>
         </div>
       )}
       {!empty && (

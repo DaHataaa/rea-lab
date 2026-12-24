@@ -1,7 +1,9 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use rea_engine::{OdeResult, ParseResult, SimulationResult, StateSpaceResult};
+use rea_engine::{
+    EnsembleResult, OdeResult, ParseResult, SimulationResult, StateSpaceResult,
+};
 use rea_lean_bridge::{AxiomAuditResult, CheckCertResult, VerifyResult};
 use rea_updater::{DownloadResult, InstallNowResult, UpdateInfo};
 use serde::{Deserialize, Serialize};
@@ -259,6 +261,22 @@ async fn simulate_trace(
 }
 
 #[tauri::command]
+async fn simulate_ensemble(
+    source: String,
+    steps: Option<u32>,
+    runs: Option<u32>,
+    seed: Option<u64>,
+) -> Result<EnsembleResult, String> {
+    let steps = steps.unwrap_or(20).clamp(1, 1000) as usize;
+    let runs = runs.unwrap_or(24).clamp(1, 200) as usize;
+    tauri::async_runtime::spawn_blocking(move || {
+        rea_engine::simulate_ensemble(&source, steps, runs, seed)
+    })
+    .await
+    .map_err(|e| format!("ensemble task failed: {e}"))?
+}
+
+#[tauri::command]
 async fn simulate_ode(
     source: String,
     total_time: Option<f64>,
@@ -416,6 +434,25 @@ mod tests {
     }
 
     #[test]
+    fn structured_ensemble_trace_works() {
+        let source = read_model("examples/switch.rea".into()).unwrap();
+        let ens = tauri::async_runtime::block_on(simulate_ensemble(
+            source,
+            Some(10),
+            Some(12),
+            Some(7),
+        ))
+        .expect("simulate_ensemble should work");
+        assert_eq!(ens.runs, 12);
+        assert_eq!(ens.points.len(), 81);
+        assert_eq!(ens.deadlock_runs, 0);
+        for point in &ens.points {
+            let total: f64 = point.mean.iter().sum();
+            assert!((total - 1.0).abs() < 1e-9);
+        }
+    }
+
+    #[test]
     fn structured_ode_trace_works() {
         let source = read_model("examples/switch.rea".into()).unwrap();
         let ode = tauri::async_runtime::block_on(simulate_ode(source, Some(2.0), Some(40)))
@@ -450,6 +487,7 @@ pub fn run() {
             create_model,
             explore_state_space,
             simulate_trace,
+            simulate_ensemble,
             simulate_ode,
             run_simulation_preview
         ])

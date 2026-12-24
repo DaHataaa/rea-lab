@@ -182,6 +182,37 @@ export interface SimulationResult {
   seed: number;
 }
 
+export interface EnsemblePoint {
+  time: number;
+  mean: number[];
+  p10: number[];
+  p50: number[];
+  p90: number[];
+}
+
+export interface EnsembleSpeciesSummary {
+  name: string;
+  finalMean: number;
+  finalStd: number;
+  finalMin: number;
+  finalMax: number;
+}
+
+export interface EnsembleResult {
+  network: string;
+  species: string[];
+  runs: number;
+  requestedSteps: number;
+  seed: number;
+  gridPoints: number;
+  horizon: number;
+  points: EnsemblePoint[];
+  summaries: EnsembleSpeciesSummary[];
+  deadlockRuns: number;
+  meanEvents: number;
+  meanTotalTime: number;
+}
+
 export interface OdePoint {
   time: number;
   state: number[];
