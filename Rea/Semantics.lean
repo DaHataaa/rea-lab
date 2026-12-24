@@ -25,7 +25,12 @@ Certificates (checked in the Lean kernel, produced by untrusted Python code):
 * `no_infinite_run`         -- hence every execution terminates;
 * `runTrace_sound`          -- reachability witnesses (explicit traces);
 * `mem_of_reachable_of_closed` -- closed finite lists over-approximate reachable states;
-* `not_reachable_of_closed`, `deadlock_free_of_closed`, `deadlock_unique_of_closed`.
+* `not_reachable_of_closed`, `deadlock_free_of_closed`, `deadlock_unique_of_closed`;
+* `exists_infinite_run_of_trace_cycle[_in]` -- cycles and CTL EG;
+* `release_of_preSet`, `inevitable_of_tableOutside`, `fair_inevitable_of_tableOutside`,
+  `strongfair_inevitable_of_tableOutside` -- LTL Release, liveness and fairness;
+* `rateDrift_lin_zero`, `odeLinDeriv_zero`, `rateDrift_lin_nonpos`, `odeLinDeriv_nonpos`
+  -- CTMC/ODE zero drift for invariants and non-positive drift for Lyapunov functions.
 -/
 
 namespace Rea

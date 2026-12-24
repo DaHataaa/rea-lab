@@ -377,8 +377,10 @@ def _check_eg(net: dict, init: tuple[int, ...], p: dict, cap: int) -> None:
     formula = p["formula"]
     _require(eval_formula(formula, init), "EG formula is false in the initial state")
     g = build_graph(net, init, cap, allowed=lambda x: eval_formula(formula, x))
+    if _has_cycle(g.adj):
+        return
     _require_finite(g, "eg")
-    _require(_has_cycle(g.adj), "no reachable cycle inside the EG formula")
+    raise CheckError("no reachable cycle inside the EG formula")
 
 
 def _check_until(net: dict, g: Graph, p: dict) -> None:
@@ -719,6 +721,8 @@ def verify_document(
                 status = check_claim(net, tuple(init), claim, cap)
             except CheckError as exc:
                 raise CheckError(f"{ctx}: {exc}") from None
+            except (KeyError, TypeError, IndexError, ValueError) as exc:
+                raise CheckError(f"{ctx}: malformed certificate ({exc})") from None
             if status == "kernel-only":
                 kernel_only.append(ctx)
                 if not allow_kernel_only:

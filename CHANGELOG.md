@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.1 — 2026-12-24
+
+- Audit hardening of the independent `rea-cert/1` checker: malformed payloads
+  raise a clean `CheckError` instead of leaking Python exceptions; EG checking
+  accepts a cycle found within the cap without requiring a fully exhausted
+  graph; added malformed-certificate regression test.
+- Semantics header documents temporal, fairness and rate-theory certificates.
+- Re-verified full build, 1127 Lean theorems, axiom audit, all 42 `certify` +
+  `check-cert` flows, 65 Python tests and native benchmark.
+
 ## 0.3.0 — 2026-12-24
 
 - New `check lyapunov` certificates: linear non-increasing functions with

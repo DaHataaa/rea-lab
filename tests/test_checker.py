@@ -87,6 +87,12 @@ class CheckerTests(unittest.TestCase):
         with self.assertRaises(CheckError) as ctx2:
             verify_document(doc)
         self.assertIn("scenarios", str(ctx2.exception))
+        doc = load_doc("examples/switch.rea")
+        inv = next(c for c in doc["modules"][0]["claims"] if c["kind"] == "invariant")
+        del inv["payload"]["weights"]
+        with self.assertRaises(CheckError) as ctx3:
+            verify_document(doc)
+        self.assertIn("malformed certificate", str(ctx3.exception))
 
     def test_cli_check_cert(self) -> None:
         doc = load_doc("examples/release.rea")
