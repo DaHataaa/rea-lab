@@ -424,6 +424,72 @@ def _emit_until(net: Network, claim: Claim, cap: int) -> Certificate:
     )
 
 
+def _emit_eg(net: Network, claim: Claim, cap: int) -> Certificate:
+    formula = claim.payload["formula"]
+    txt = format_formula(net, formula)
+    res = bfs(net, cap=cap)
+    if not res.exhausted:
+        raise ReaError(
+            f"множество достижимых состояний превысило предел {cap}; "
+            f"для check eg нужен полный перебор",
+            line=claim.line,
+            path=net.source_path,
+        )
+    states = res.states
+    for x in states:
+        if not eval_formula(formula, x):
+            raise ReaError(
+                f"check eg (через инвариант {txt}): формула нарушена в достижимом состоянии "
+                f"{net.format_state(x)}",
+                line=claim.line,
+                path=net.source_path,
+            )
+    prefix, cyc_states, cyc_rx, complete = find_cycle(net, cap=cap)
+    if not cyc_states:
+        raise ReaError(
+            f"check eg: достижимый цикл не найден — бесконечного исполнения в {txt} нет",
+            line=claim.line,
+            path=net.source_path,
+        )
+    L = len(cyc_states)
+    cname = f"cyc_{claim.name}"
+    pname = f"pre_{claim.name}"
+    cycle_def = "\n".join(f"  | {i} => {_st(x)}" for i, x in enumerate(cyc_states))
+    lines = _emit_closed_set(net, claim.name, states)
+    lines += [
+        f"/-- Цикл в {txt}: длина {L}; префикс: {_trace_names(net, prefix)}; "
+        f"цикл: {_trace_names(net, cyc_rx)}. -/",
+        f"def {cname} : Fin {L} → State {net.n}",
+        cycle_def,
+        "",
+        f"def {pname} : List (Fin {net.m}) := {_format_trace(net, prefix)}",
+        "",
+        f"theorem {pname}_ok : N.runTrace x0 {pname} = some ({cname} ⟨0, by decide⟩) := by decide",
+        "",
+        f"theorem hcycle_{claim.name} :",
+        f"    ∀ i : Fin {L}, N.Step ({cname} i) ({cname} (CRN.cycNext {L} (by decide) i)) := by decide",
+        "",
+        f"/-- CTL EG: существует бесконечное исполнение из x0, всё время остающееся в {txt}. -/",
+        f"theorem eg_{claim.name} :",
+        f"    ∃ f : Nat → State {net.n}, f 0 = x0 ∧ (∀ i, N.Step (f i) (f (i + 1))) ∧",
+        f"      (∀ i, {_formula_lean(net, formula, '(f i)')}) := by",
+        f"  obtain ⟨f, h0, hs⟩ := N.exists_infinite_run_of_trace_cycle (L := {L}) (hL := by decide)",
+        f"    (cyc := {cname}) (hcycle := hcycle_{claim.name}) (pre := {pname}) (hpre := {pname}_ok)",
+        "  refine ⟨f, h0, hs, ?_⟩",
+        "  intro i",
+        "  have hreachAll : ∀ j, N.Reachable x0 (f j) := N.reachable_of_infinite_run f h0 hs",
+        f"  exact N.safe_of_closed C_{claim.name} closed_{claim.name} (by decide)",
+        f"    (fun y => {_formula_lean(net, formula, 'y')}) (by decide) (hreachAll i)",
+    ]
+    return Certificate(
+        claim,
+        f"eg_{claim.name}",
+        f"CTL EG: существует бесконечное исполнение, всё время остающееся в {txt} "
+        f"(цикл длины {L}, замкнутое множество из {len(states)} состояний)",
+        "\n".join(lines),
+    )
+
+
 def _emit_ef(net: Network, claim: Claim, cap: int) -> Certificate:
     formula = claim.payload["formula"]
     txt = format_formula(net, formula)
@@ -1617,6 +1683,8 @@ def emit_lean(net: Network, cap: int = 20000, source_display: str | None = None)
             cert = _emit_always(net, claim, cap)
         elif k == "ef":
             cert = _emit_ef(net, claim, cap)
+        elif k == "eg":
+            cert = _emit_eg(net, claim, cap)
         elif k == "until":
             cert = _emit_until(net, claim, cap)
         elif k == "reachable-if":

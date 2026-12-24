@@ -19,4 +19,5 @@ check leads-to from_b_to_a: B = 1 -> A = 1
 check reversible back_home
 check ef reach_b: B = 1
 check until safe_until_b: A = 1 or B = 1 until B = 1
+check eg keep_in_p: A = 1 or B = 1
 check explore states

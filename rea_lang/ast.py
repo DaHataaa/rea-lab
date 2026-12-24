@@ -172,7 +172,7 @@ def claim_summary(net: Network, claim: Claim) -> str:
         return f"converge {claim.name}: {rk} -> {goal}"
     if k == "bound":
         return f"bound {claim.name}: " + net.format_linear(claim.payload["weights"])
-    if k in ("always", "ef"):
+    if k in ("always", "ef", "eg"):
         return f"{k} {claim.name}: {format_formula(net, claim.payload['formula'])}"
     if k in ("reachable-if", "unreachable-if"):
         return f"{k} {claim.name}: {format_formula(net, claim.payload['formula'])}"

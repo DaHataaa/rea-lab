@@ -246,6 +246,14 @@ theorem reachable_head {x y z : State n}
   | refl => exact N.reachable_single h1
   | tail _ hstep ih => exact Reachable.tail ih hstep
 
+/-- Every state of an execution starting at `x0` is reachable from `x0`. -/
+theorem reachable_of_infinite_run (f : Nat → State n) {x0 : State n} (h0 : f 0 = x0)
+    (hf : ∀ i, N.Step (f i) (f (i + 1))) : ∀ i, N.Reachable x0 (f i) := by
+  intro i
+  induction i with
+  | zero => rw [h0]; exact Reachable.refl
+  | succ i ih => exact Reachable.tail ih (hf i)
+
 /-! ## Linear functionals and P-invariants -/
 
 /-- Linear functional `y · x` over the integers.  The network is an explicit

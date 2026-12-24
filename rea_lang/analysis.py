@@ -421,7 +421,7 @@ def validate_network(net: Network) -> None:
                         f"выражение {net.format_linear(w)} не является инвариантом, "
                         f"поэтому не годится для границы: реакция {rxn.name} меняет его на {delta:+d}",
                     )
-        elif k in ("always", "ef", "reachable-if", "unreachable-if", "inevitable", "leads-to", "until"):
+        elif k in ("always", "ef", "eg", "reachable-if", "unreachable-if", "inevitable", "leads-to", "until"):
             pass
         elif k in ("can-fire", "dead-reaction"):
             rname = p["reaction"]

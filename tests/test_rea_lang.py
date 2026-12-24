@@ -718,6 +718,26 @@ class EmitTests(unittest.TestCase):
             emit_lean(bad)
         self.assertIn("недостижимо", ctx.exception.message)
 
+    def test_eg(self) -> None:
+        sw = parse_file(str(ROOT / "examples" / "switch.rea"))
+        em = emit_lean(sw)
+        self.assertIn("theorem eg_keep_in_p", em.code)
+        self.assertIn("exists_infinite_run_of_trace_cycle", em.code)
+        bad = parse_text(
+            "network T\nspecies A, B\ninit A = 1, B = 0\nreaction r: A -> B\n"
+            "check eg nope: A = 1\n"
+        )
+        with self.assertRaises(ReaError) as ctx:
+            emit_lean(bad)
+        self.assertIn("нарушена", ctx.exception.message)
+        bad2 = parse_text(
+            "network T\nspecies A, B\ninit A = 1, B = 0\nreaction r: A -> B\n"
+            "check eg nope: A = 1 or B = 1\n"
+        )
+        with self.assertRaises(ReaError) as ctx2:
+            emit_lean(bad2)
+        self.assertIn("цикл не найден", ctx2.exception.message)
+
     def test_until(self) -> None:
         sw = parse_file(str(ROOT / "examples" / "switch.rea"))
         em = emit_lean(sw)

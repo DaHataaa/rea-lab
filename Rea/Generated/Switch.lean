@@ -214,6 +214,35 @@ theorem until_safe_until_b :
   exact ⟨fun x hx => N.safe_of_closed C_safe_until_b closed_safe_until_b (by decide)
     (fun y => (((N.lin (coef [1, 0]) y = (N.lin (coef [0, 0]) y + (1))) ∨ (N.lin (coef [0, 1]) y = (N.lin (coef [0, 0]) y + (1))))) ∨ ((N.lin (coef [0, 1]) y = (N.lin (coef [0, 0]) y + (1))))) (by decide) hx, hI.1, hI.2⟩
 
+/-- Замкнутое множество: псевдоним C_keep_in_p = C_c1 (2 состояний). -/
+def C_keep_in_p : List (State 2) := C_c1
+
+theorem closed_keep_in_p : N.Closed C_keep_in_p := closed_c1
+
+/-- Цикл в (A = 1 or B = 1): длина 2; префикс: (пустая); цикл: toB -> toA. -/
+def cyc_keep_in_p : Fin 2 → State 2
+  | 0 => st [1, 0]
+  | 1 => st [0, 1]
+
+def pre_keep_in_p : List (Fin 2) := []
+
+theorem pre_keep_in_p_ok : N.runTrace x0 pre_keep_in_p = some (cyc_keep_in_p ⟨0, by decide⟩) := by decide
+
+theorem hcycle_keep_in_p :
+    ∀ i : Fin 2, N.Step (cyc_keep_in_p i) (cyc_keep_in_p (CRN.cycNext 2 (by decide) i)) := by decide
+
+/-- CTL EG: существует бесконечное исполнение из x0, всё время остающееся в (A = 1 or B = 1). -/
+theorem eg_keep_in_p :
+    ∃ f : Nat → State 2, f 0 = x0 ∧ (∀ i, N.Step (f i) (f (i + 1))) ∧
+      (∀ i, ((N.lin (coef [1, 0]) (f i) = (N.lin (coef [0, 0]) (f i) + (1))) ∨ (N.lin (coef [0, 1]) (f i) = (N.lin (coef [0, 0]) (f i) + (1))))) := by
+  obtain ⟨f, h0, hs⟩ := N.exists_infinite_run_of_trace_cycle (L := 2) (hL := by decide)
+    (cyc := cyc_keep_in_p) (hcycle := hcycle_keep_in_p) (pre := pre_keep_in_p) (hpre := pre_keep_in_p_ok)
+  refine ⟨f, h0, hs, ?_⟩
+  intro i
+  have hreachAll : ∀ j, N.Reachable x0 (f j) := N.reachable_of_infinite_run f h0 hs
+  exact N.safe_of_closed C_keep_in_p closed_keep_in_p (by decide)
+    (fun y => ((N.lin (coef [1, 0]) y = (N.lin (coef [0, 0]) y + (1))) ∨ (N.lin (coef [0, 1]) y = (N.lin (coef [0, 0]) y + (1))))) (by decide) (hreachAll i)
+
 /-- Замкнутое множество: псевдоним C_states = C_c1 (2 состояний). -/
 def C_states : List (State 2) := C_c1
 
