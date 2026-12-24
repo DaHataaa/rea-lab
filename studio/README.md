@@ -121,6 +121,17 @@ cargo run -p rea-lsp          # LSP-сервер (stdio)
 - `pnpm tauri build --debug --no-bundle` — собран `D:\rea-target\debug\studio.exe`;
 - приложение запускается и остаётся работать (проверено запуском на 6 секунд).
 
+## Релиз 0.6.0
+
+Первый упакованный релиз опубликован на GitHub:
+**https://github.com/DaHataaa/rea-lab/releases/tag/v0.6.0**
+
+Артефакты Windows x64:
+
+- `ReaStudio_0.6.0_x64_en-US.msi` — MSI-установщик (2.46 MiB);
+- `ReaStudio_0.6.0_x64-setup.exe` — NSIS-установщик (1.80 MiB);
+- `ReaStudio_0.6.0_windows_x64_portable.zip` — portable `ReaStudio.exe` + README.
+
 ## Следующие шаги
 
 1. **`rea-lsp`**: полноценные span-диагностики, completion, semantic tokens,
