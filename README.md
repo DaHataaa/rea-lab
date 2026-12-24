@@ -234,6 +234,9 @@ not     := "not" not | "(" формула ")" | "true" | "false" | атом
   «теореме»: все побочные условия (`IsSiphon`, `IsTrap`, `IsRanking`, `Closed`,
   `runTrace ... = some ...`, формулы на состояниях) пересчитываются ядром через `decide`
   (без `native_decide`, без `sorry`).
+- **Независимый эталонный чекер** `rea_lang/checker.py` (`check-cert`) не импортирует
+  генератор и заново проверяет JSON-сертификаты `rea-cert/1`; он не входит в TCB и служит
+  для кросс-контроля и CI.
 - **Автономная проверка без Python**: достаточно `Rea/Semantics.lean` и сгенерированных
   `Rea/Generated/*.lean` — они компилируются любым Lean 4.37.1 командой `lake build`.
   `scripts/check_axioms.py` подтверждает: 1118 из 1118 теорем, `sorryAx` отсутствует.
@@ -312,7 +315,7 @@ python scripts/check_axioms.py
 # 6) Модульные тесты (включая кросс-валидацию C-ядра против Python)
 python -m unittest discover -s tests -v
 
-# 7) Интеграционный тест: пересборка всех 34 сетей через Lean (~75 с)
+# 7) Интеграционный тест: пересборка всех сетей через Lean (~75 с)
 $env:REA_LEAN_TESTS = "1"; python -m unittest discover -s tests -v
 
 # 8) Нативное ядро и бенчмарк
@@ -321,6 +324,10 @@ python scripts/bench_native.py --total 100
 
 # 9) Детерминированно перегенерировать корпус
 python scripts/gen_corpus.py
+
+# 10) Экспортировать сертификаты в JSON и проверить их независимым чекером
+python -m rea_lang certify examples/nand_all_inputs.rea -o nand.cert.json
+python -m rea_lang check-cert nand.cert.json
 ```
 
 `build` с шаблонами (`"examples/*.rea"`) раскрывает glob-шаблоны сам. `--no-verify` только
@@ -328,6 +335,14 @@ python scripts/gen_corpus.py
 Проверка модулей идёт последовательно, чтобы не перегрузить память на обычном ПК; при
 желании можно запустить `lake build` напрямую (корневой `Rea.lean` импортирует
 `Rea.Semantics` и `Rea.Generated.All`).
+
+`check-cert` — **независимый эталонный чекер** `rea-cert/1`: модуль `rea_lang/checker.py`
+не импортирует парсер, анализатор и генератор Lean, а заново реализует семантику CRN и
+проверяет payload каждого сертификата прямо из JSON. Он ловит ошибки генератора и удобен
+для CI/аудита; формальной доверенной базой всё равно остаётся ядро Lean. Утверждения
+`always` на бесконечном пространстве, доказанные символьно (например, `Unbounded`),
+помечаются как `kernel-only`; с флагом `--strict` они считаются ошибкой независимой
+проверки.
 
 ---
 
@@ -412,7 +427,7 @@ python scripts/gen_corpus.py
 
 ```
 rea-lab/
-├── README.md
+├── README.md, CHANGELOG.md
 ├── lean-toolchain                  leanprover/lean4:v4.37.1
 ├── lakefile.toml, Rea.lean
 ├── Rea/
@@ -426,7 +441,8 @@ rea-lab/
 │   ├── native.py                   ctypes-мост к native/rea_core.dll
 │   ├── lean_emit.py                поиск сертификатов и генерация Lean-кода
 │   ├── export.py                   экспорт сертификатов `rea-cert/1` (JSON)
-│   └── cli.py, __main__.py         `python -m rea_lang {discover,sim,build,certify,synthesize}`
+│   ├── checker.py                  независимый чекер `rea-cert/1` (без импорта генератора)
+│   └── cli.py, __main__.py         `python -m rea_lang {discover,sim,build,certify,check-cert,synthesize}`
 ├── native/
 │   ├── rea_core.h, rea_core.c      BFS, хеш-таблица, трассы, замкнутость, пороги (C99)
 │   ├── rea_kernel.S                x86-64 GAS: rea_enabled_fire (горячий путь)
@@ -445,7 +461,8 @@ rea-lab/
 ├── LICENSE, pyproject.toml         MIT, Python-пакет rea-lab
 └── tests/
     ├── test_rea_lang.py            53 теста: парсер, формулы, пороги, when-guards, rates, multi-init сценарии, init-sweep, certify JSON, synthesize, inevitable, fair, strong-fair, ef, eg, until, release, rate-drift, auto-ранжирование, leads-to, reversible, exact, can-fire, dead-reaction, граничные случаи, символический always, cycle, корпус, Lean
-    └── test_native.py              6 тестов кросс-валидации C-ядра против Python (включая guards)
+    ├── test_native.py              6 тестов кросс-валидации C-ядра против Python (включая guards)
+    └── test_checker.py             5 тестов независимого чекера `rea-cert/1` (все 41 сеть, tampering, strict-режим, CLI)
 ```
 
 ---
@@ -523,7 +540,10 @@ rea-lab/
 - Одна инструкция — одна строка; имена только ASCII; виды объявляются до использования;
   `and`, `or`, `not`, `true`, `false`, `unless`, `when` зарезервированы.
 - `certify` экспортирует JSON-формат `rea-cert/1` (сеть, сценарии, сертификаты с Lean-текстом);
-  независимый чекер этого формата появится в Заходе 3.
+  `check-cert` независимо перепроверяет payload'ы всех конечных сертификатов (523 из 526
+  утверждений проекта; 3 символических `always` для `Unbounded` требуют ядра Lean и
+  помечаются `kernel-only`). Чекер написан на Python и не входит в TCB: его задача —
+  независимый контроль генератора, а не замена Lean.
 - Конечные параметрические sweep-сценарии (`init ... for k in a..b`) и несколько `init`
   поддержаны (отдельный Lean-модуль на сценарий). Полноценные параметрические семейства
   (`family(n)`, индукционные доказательства для всех `n`) пока не реализованы — это движок
@@ -590,6 +610,9 @@ python -m rea_lang synthesize synthesis/threshold.rea -o solutions/SynthThreshol
 python -m rea_lang certify examples/nand_all_inputs.rea -o nand.cert.json
 -> Записано: nand.cert.json (схема rea-cert/1, модулей 4)
 
+python -m rea_lang check-cert nand.cert.json
+-> OK: независимо проверено утверждений: 32
+
 python scripts/check_axioms.py
 -> Проверено теорем: 1118 из 1118
 -> наборы аксиом: [propext, Classical.choice], [propext, Classical.choice, Quot.sound]
@@ -599,7 +622,7 @@ python scripts/bench_native.py --total 100
 -> reachable states: 176851, python 5.154 s, native 0.356 s, speedup 14.5x, identical True
 
 python -m unittest discover -s tests
--> Ran 59 tests ... OK (skipped=1: интеграционный тест включается REA_LEAN_TESTS=1)
+-> Ran 64 tests ... OK (skipped=1: интеграционный тест включается REA_LEAN_TESTS=1)
 ```
 
 Чтобы добавить свою сеть: создайте `examples/my.rea`, запустите `discover`, перенесите

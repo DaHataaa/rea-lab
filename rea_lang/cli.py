@@ -27,6 +27,7 @@ from .analysis import (
     validate_network,
 )
 from .ast import Network
+from .checker import CheckError, verify_document
 from .errors import ReaError
 from .export import certificate_document
 from .lean_emit import emit_all_lean, emit_lean
@@ -401,6 +402,15 @@ def build_arg_parser() -> argparse.ArgumentParser:
     c.add_argument("-o", "--output", default=None, help="файл JSON (по умолчанию stdout)")
     c.add_argument("--cap", type=int, default=20000)
 
+    cc = sub.add_parser("check-cert", help="независимо проверить JSON сертификата (rea-cert/1)")
+    cc.add_argument("file")
+    cc.add_argument("--cap", type=int, default=20000)
+    cc.add_argument(
+        "--strict",
+        action="store_true",
+        help="считать символические утверждения, не проверяемые перебором, ошибкой",
+    )
+
     syn = sub.add_parser("synthesize", help="CEGIS-синтез: подобрать реакции из candidate-пула под утверждения")
     syn.add_argument("file")
     syn.add_argument("-o", "--output", default=None, help="куда записать решённую .rea")
@@ -441,11 +451,28 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 print(text)
             return 0
+        if args.cmd == "check-cert":
+            with open(args.file, "r", encoding="utf-8") as f:
+                try:
+                    doc = json.load(f)
+                except json.JSONDecodeError as exc:
+                    raise CheckError(f"некорректный JSON: {exc}") from None
+            report = verify_document(
+                doc, cap=args.cap, allow_kernel_only=not args.strict
+            )
+            msg = f"OK: независимо проверено утверждений: {report.checked}"
+            if report.kernel_only:
+                msg += (
+                    f"; только ядром Lean (символьно, вне перебора): "
+                    f"{len(report.kernel_only)}"
+                )
+            print(msg)
+            return 0
         if args.cmd == "build":
             return cmd_build(args.files, args.cap, not args.no_verify)
         if args.cmd == "synthesize":
             return cmd_synthesize(args.file, args.output, args.cap, args.max_size, args.verify)
-    except ReaError as e:
+    except (ReaError, CheckError) as e:
         print(f"ОШИБКА: {e}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:

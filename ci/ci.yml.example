@@ -29,6 +29,13 @@ jobs:
       - name: Axiom audit (no sorryAx)
         run: python scripts/check_axioms.py
 
+      - name: Export and independently check certificates (rea-cert/1)
+        run: |
+          for f in examples/*.rea; do
+            python -m rea_lang certify "$f" -o /tmp/cert.json
+            python -m rea_lang check-cert /tmp/cert.json
+          done
+
       - name: Full integration test (rebuild + Lean)
         env:
           REA_LEAN_TESTS: "1"

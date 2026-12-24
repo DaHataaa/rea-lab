@@ -1,0 +1,35 @@
+# Changelog
+
+## 0.2.0 — 2026-12-24
+
+Major Pass 2/3 milestone: temporal and fairness certificates, formal
+CTMC/ODE zero-drift core, independent `rea-cert/1` checker.
+
+### Language and proof engines
+- General linear guards `when` and threshold inhibitors `unless S >= k`.
+- Multiple `init` scenarios and bounded `init ... for k in a..b` sweeps.
+- `rea-cert/1` JSON export (`rea certify`).
+- Proof-carrying synthesis from a `candidate` reaction pool
+  (`rea synthesize ... --verify`); solution `solutions/SynthThreshold.rea`.
+- Temporal certificates: CTL `EF`/`EG`, LTL `Until`, LTL `Release`.
+- Fairness certificates: weak fairness (`check fair`) and strong fairness
+  (`check strong-fair`), with main and avoidance table ranks.
+- Formal CTMC drift and ODE derivative for linear functionals; every
+  `check invariant` emits `ode_drift_<name>` proving zero drift under any
+  integer rate law.
+- Native C core `rea-core 0.5` with `unless` thresholds and `when` guards.
+
+### Verification and tooling
+- Independent Python reference checker for `rea-cert/1`
+  (`rea check-cert FILE.json`); it imports nothing from the generator and
+  re-checks certificate payloads from the JSON semantics.
+- 41 verified networks (16 examples, 24 corpus networks, 1 synthesized),
+  44 Lean modules, 526 claims, 1118 generated Lean theorems, 0 `sorryAx`.
+- 64 Python tests (including native cross-validation and checker tests).
+- CI workflow template `ci/ci.yml.example` covering Lean build, axiom audit,
+  certificate checker and integration tests.
+
+## 0.1.0
+- Initial Rea workbench: CRN DSL, Lean semantics, invariants, siphons, traps,
+  linear/table rankings, reachability/unreachability, bounded exploration,
+  native C core and corpus.
