@@ -47,6 +47,7 @@ CLAIM_KINDS = (
     "can-fire",
     "dead-reaction",
     "leads-to",
+    "until",
     "bound",
     "always",
     "ef",
@@ -645,6 +646,7 @@ class _Parser:
             "can-fire",
             "dead-reaction",
             "leads-to",
+            "until",
             "bound",
             "always",
             "ef",
@@ -718,6 +720,14 @@ class _Parser:
                     raise self.err(lineno, "веса ранжирования должны быть неотрицательными")
             formula = self.parse_formula(formula_s, lineno, "цели inevitable")
             data = {"weights": tuple(weights) if weights is not None else None, "formula": formula}
+        elif kind == "until":
+            assert payload is not None
+            parts = re.split(r"\s+until\s+", payload, maxsplit=1)
+            if len(parts) != 2 or not parts[0].strip() or not parts[1].strip():
+                raise self.err(lineno, "until записывается как '<формула P> until <формула Q>'")
+            p_formula = self.parse_formula(parts[0], lineno, "левой части until")
+            q_formula = self.parse_formula(parts[1], lineno, "правой части until")
+            data = {"stay": p_formula, "reach": q_formula}
         elif kind == "leads-to":
             assert payload is not None
             if payload.count("->") != 1:

@@ -140,4 +140,36 @@ theorem ef_reach_full (x : State 3) (hx : N.Reachable x0 x) :
   | some y =>
       exact ⟨y, N.runTrace_sound _ hrun, of_decide_eq_true (by simpa [hrun] using hh)⟩
 
+/-- Замкнутое множество: псевдоним C_no_c_until_full = C_no_contaminant (3 состояний). -/
+def C_no_c_until_full : List (State 3) := C_no_contaminant
+
+theorem closed_no_c_until_full : N.Closed C_no_c_until_full := closed_no_contaminant
+
+/-- Табличное ранжирование вне правой части until (3 состояний). -/
+def ranked_no_c_until_full : List (State 3 × Nat) :=
+  [
+    (st [2, 0, 0], 1),
+    (st [1, 1, 0], 0),
+    (st [0, 2, 0], 0)
+  ]
+
+theorem untilStep_no_c_until_full :
+    ∀ x, x ∈ C_no_c_until_full → ¬ ((N.lin (coef [0, 1, 0]) x = (N.lin (coef [0, 0, 0]) x + (2)))) → ∀ r : Fin 2, N.enabled x r →
+      ((N.lin (coef [0, 1, 0]) (N.fire x r) = (N.lin (coef [0, 0, 0]) (N.fire x r) + (2)))) ∨ CRN.pairRankOf ranked_no_c_until_full (N.fire x r) < CRN.pairRankOf ranked_no_c_until_full x := by decide
+
+theorem untilDeadlocks_no_c_until_full :
+    ∀ x, x ∈ C_no_c_until_full → (¬ ∃ r : Fin 2, N.enabled x r) → (N.lin (coef [0, 1, 0]) x = (N.lin (coef [0, 0, 0]) x + (2))) := by decide
+
+/-- LTL Until: всегда P или Q, и каждое исполнение достигает Q. -/
+theorem until_no_c_until_full :
+    (∀ x : State 3, N.Reachable x0 x → ((N.lin (coef [0, 0, 1]) x = N.lin (coef [0, 0, 0]) x)) ∨ ((N.lin (coef [0, 1, 0]) x = (N.lin (coef [0, 0, 0]) x + (2))))) ∧
+    (∀ f : Nat → State 3, f 0 = x0 → (∀ i, N.Step (f i) (f (i + 1))) →
+      ∃ i, (N.lin (coef [0, 1, 0]) (f i) = (N.lin (coef [0, 0, 0]) (f i) + (2)))) ∧
+    (∀ x : State 3, N.Reachable x0 x → (¬ ∃ r : Fin 2, N.enabled x r) →
+      (N.lin (coef [0, 1, 0]) x = (N.lin (coef [0, 0, 0]) x + (2)))) := by
+  have hI := N.inevitable_of_tableOutside (fun x => (N.lin (coef [0, 1, 0]) x = (N.lin (coef [0, 0, 0]) x + (2)))) C_no_c_until_full closed_no_c_until_full (by decide : x0 ∈ C_no_c_until_full)
+    ranked_no_c_until_full untilDeadlocks_no_c_until_full untilStep_no_c_until_full
+  exact ⟨fun x hx => N.safe_of_closed C_no_c_until_full closed_no_c_until_full (by decide)
+    (fun y => ((N.lin (coef [0, 0, 1]) y = N.lin (coef [0, 0, 0]) y)) ∨ ((N.lin (coef [0, 1, 0]) y = (N.lin (coef [0, 0, 0]) y + (2))))) (by decide) hx, hI.1, hI.2⟩
+
 end Rea.Generated.Siphon

@@ -20,3 +20,4 @@ check dead-reaction dead_r2: r2
 check unreachable contaminated: 1, 0, 1
 check unique-deadlock finish: 0, 2, 0
 check ef reach_full: B = 2
+check until no_c_until_full: C = 0 until B = 2

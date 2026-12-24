@@ -316,6 +316,114 @@ def _emit_always(net: Network, claim: Claim, cap: int) -> Certificate:
     )
 
 
+def _emit_until(net: Network, claim: Claim, cap: int) -> Certificate:
+    stay = claim.payload["stay"]
+    reach = claim.payload["reach"]
+    stay_txt = format_formula(net, stay)
+    reach_txt = format_formula(net, reach)
+    res = bfs(net, cap=cap)
+    if not res.exhausted:
+        raise ReaError(
+            f"множество достижимых состояний превысило предел {cap}; "
+            f"для check until нужен полный перебор",
+            line=claim.line,
+            path=net.source_path,
+        )
+    states = res.states
+    for x in states:
+        if not (eval_formula(stay, x) or eval_formula(reach, x)):
+            raise ReaError(
+                f"until нарушено в достижимом состоянии {net.format_state(x)}: "
+                f"ни '{stay_txt}', ни '{reach_txt}' не выполнены",
+                line=claim.line,
+                path=net.source_path,
+            )
+    for x in deadlocks(net, states):
+        if not eval_formula(reach, x):
+            raise ReaError(
+                f"достижимый тупик {net.format_state(x)} не удовлетворяет правой части until {reach_txt}",
+                line=claim.line,
+                path=net.source_path,
+            )
+    nonq = [not eval_formula(reach, s) for s in states]
+    idx = {s: i for i, s in enumerate(states)}
+    nst = len(states)
+    succ: list[set[int]] = [set() for _ in range(nst)]
+    pred: list[set[int]] = [set() for _ in range(nst)]
+    for i, x in enumerate(states):
+        if not nonq[i]:
+            continue
+        for r in enabled_reactions(net, x):
+            y = fire(net, r, x)
+            j = idx[y]
+            if nonq[j] and j not in succ[i]:
+                succ[i].add(j)
+                pred[j].add(i)
+    outdeg = [len(succ[i]) for i in range(nst)]
+    queue = [i for i in range(nst) if nonq[i] and outdeg[i] == 0]
+    ranks = [0] * nst
+    processed = 0
+    while queue:
+        u = queue.pop()
+        processed += 1
+        for p in pred[u]:
+            if ranks[p] < ranks[u] + 1:
+                ranks[p] = ranks[u] + 1
+            outdeg[p] -= 1
+            if outdeg[p] == 0:
+                queue.append(p)
+    if processed != sum(nonq):
+        raise ReaError(
+            f"check until: вне правой части '{reach_txt}' есть достижимый цикл; "
+            f"ранжирование вне цели не существует",
+            line=claim.line,
+            path=net.source_path,
+        )
+    rows = ",\n".join(f"    ({_st(s)}, {r})" for s, r in zip(states, ranks))
+    ranked_def = "[\n" + rows + "\n  ]" if rows else "[]"
+    rname = f"ranked_{claim.name}"
+    cname = f"C_{claim.name}"
+    p_x = _formula_lean(net, stay, "x")
+    p_y = _formula_lean(net, stay, "y")
+    q_x = _formula_lean(net, reach, "x")
+    q_y = _formula_lean(net, reach, "y")
+    q_fire = _formula_lean(net, reach, "(N.fire x r)")
+    q_f = _formula_lean(net, reach, "(f i)")
+    lines = _emit_closed_set(net, claim.name, states)
+    lines += [
+        f"/-- Табличное ранжирование вне правой части until ({len(states)} состояний). -/",
+        f"def {rname} : List (State {net.n} × Nat) :=",
+        "  " + ranked_def,
+        "",
+        f"theorem untilStep_{claim.name} :",
+        f"    ∀ x, x ∈ {cname} → ¬ ({q_x}) → ∀ r : Fin {net.m}, N.enabled x r →",
+        f"      ({q_fire}) ∨ CRN.pairRankOf {rname} (N.fire x r) < CRN.pairRankOf {rname} x := by decide",
+        "",
+        f"theorem untilDeadlocks_{claim.name} :",
+        f"    ∀ x, x ∈ {cname} → (¬ ∃ r : Fin {net.m}, N.enabled x r) → {q_x} := by decide",
+        "",
+        f"/-- LTL Until: всегда P или Q, и каждое исполнение достигает Q. -/",
+        f"theorem until_{claim.name} :",
+        f"    (∀ x : State {net.n}, N.Reachable x0 x → ({p_x}) ∨ ({q_x})) ∧",
+        f"    (∀ f : Nat → State {net.n}, f 0 = x0 → (∀ i, N.Step (f i) (f (i + 1))) →",
+        f"      ∃ i, {q_f}) ∧",
+        f"    (∀ x : State {net.n}, N.Reachable x0 x → (¬ ∃ r : Fin {net.m}, N.enabled x r) →",
+        f"      {q_x}) := by",
+        f"  have hI := N.inevitable_of_tableOutside (fun x => {q_x}) {cname} closed_{claim.name} "
+        f"(by decide : x0 ∈ {cname})",
+        f"    {rname} untilDeadlocks_{claim.name} untilStep_{claim.name}",
+        f"  exact ⟨fun x hx => N.safe_of_closed {cname} closed_{claim.name} (by decide)",
+        f"    (fun y => ({p_y}) ∨ ({q_y})) (by decide) hx, hI.1, hI.2⟩",
+    ]
+    return Certificate(
+        claim,
+        f"until_{claim.name}",
+        f"LTL until: всегда {stay_txt} или {reach_txt}, и каждое исполнение достигает {reach_txt} "
+        f"(табличное ранжирование вне цели, {len(states)} состояний)",
+        "\n".join(lines),
+    )
+
+
 def _emit_ef(net: Network, claim: Claim, cap: int) -> Certificate:
     formula = claim.payload["formula"]
     txt = format_formula(net, formula)
@@ -1509,6 +1617,8 @@ def emit_lean(net: Network, cap: int = 20000, source_display: str | None = None)
             cert = _emit_always(net, claim, cap)
         elif k == "ef":
             cert = _emit_ef(net, claim, cap)
+        elif k == "until":
+            cert = _emit_until(net, claim, cap)
         elif k == "reachable-if":
             cert = _emit_reachable_if(net, claim, cap)
         elif k == "unreachable-if":

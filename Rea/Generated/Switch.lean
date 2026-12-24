@@ -183,6 +183,37 @@ theorem ef_reach_b (x : State 2) (hx : N.Reachable x0 x) :
   | some y =>
       exact ⟨y, N.runTrace_sound _ hrun, of_decide_eq_true (by simpa [hrun] using hh)⟩
 
+/-- Замкнутое множество: псевдоним C_safe_until_b = C_c1 (2 состояний). -/
+def C_safe_until_b : List (State 2) := C_c1
+
+theorem closed_safe_until_b : N.Closed C_safe_until_b := closed_c1
+
+/-- Табличное ранжирование вне правой части until (2 состояний). -/
+def ranked_safe_until_b : List (State 2 × Nat) :=
+  [
+    (st [1, 0], 0),
+    (st [0, 1], 0)
+  ]
+
+theorem untilStep_safe_until_b :
+    ∀ x, x ∈ C_safe_until_b → ¬ ((N.lin (coef [0, 1]) x = (N.lin (coef [0, 0]) x + (1)))) → ∀ r : Fin 2, N.enabled x r →
+      ((N.lin (coef [0, 1]) (N.fire x r) = (N.lin (coef [0, 0]) (N.fire x r) + (1)))) ∨ CRN.pairRankOf ranked_safe_until_b (N.fire x r) < CRN.pairRankOf ranked_safe_until_b x := by decide
+
+theorem untilDeadlocks_safe_until_b :
+    ∀ x, x ∈ C_safe_until_b → (¬ ∃ r : Fin 2, N.enabled x r) → (N.lin (coef [0, 1]) x = (N.lin (coef [0, 0]) x + (1))) := by decide
+
+/-- LTL Until: всегда P или Q, и каждое исполнение достигает Q. -/
+theorem until_safe_until_b :
+    (∀ x : State 2, N.Reachable x0 x → (((N.lin (coef [1, 0]) x = (N.lin (coef [0, 0]) x + (1))) ∨ (N.lin (coef [0, 1]) x = (N.lin (coef [0, 0]) x + (1))))) ∨ ((N.lin (coef [0, 1]) x = (N.lin (coef [0, 0]) x + (1))))) ∧
+    (∀ f : Nat → State 2, f 0 = x0 → (∀ i, N.Step (f i) (f (i + 1))) →
+      ∃ i, (N.lin (coef [0, 1]) (f i) = (N.lin (coef [0, 0]) (f i) + (1)))) ∧
+    (∀ x : State 2, N.Reachable x0 x → (¬ ∃ r : Fin 2, N.enabled x r) →
+      (N.lin (coef [0, 1]) x = (N.lin (coef [0, 0]) x + (1)))) := by
+  have hI := N.inevitable_of_tableOutside (fun x => (N.lin (coef [0, 1]) x = (N.lin (coef [0, 0]) x + (1)))) C_safe_until_b closed_safe_until_b (by decide : x0 ∈ C_safe_until_b)
+    ranked_safe_until_b untilDeadlocks_safe_until_b untilStep_safe_until_b
+  exact ⟨fun x hx => N.safe_of_closed C_safe_until_b closed_safe_until_b (by decide)
+    (fun y => (((N.lin (coef [1, 0]) y = (N.lin (coef [0, 0]) y + (1))) ∨ (N.lin (coef [0, 1]) y = (N.lin (coef [0, 0]) y + (1))))) ∨ ((N.lin (coef [0, 1]) y = (N.lin (coef [0, 0]) y + (1))))) (by decide) hx, hI.1, hI.2⟩
+
 /-- Замкнутое множество: псевдоним C_states = C_c1 (2 состояний). -/
 def C_states : List (State 2) := C_c1
 

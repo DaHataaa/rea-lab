@@ -190,4 +190,10 @@ def claim_summary(net: Network, claim: Claim) -> str:
             f"leads-to {claim.name}: {format_formula(net, p['from'])} -> "
             f"{format_formula(net, p['to'])}"
         )
+    if k == "until":
+        p = claim.payload
+        return (
+            f"until {claim.name}: {format_formula(net, p['stay'])} "
+            f"until {format_formula(net, p['reach'])}"
+        )
     return f"{k} {claim.name}"

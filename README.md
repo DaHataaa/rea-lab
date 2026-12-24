@@ -17,7 +17,7 @@
   `unless`, общие линейные guard-условия `when`, несколько начальных сценариев, нелинейная
   завершаемость, неизбежная достижимость, бесконечные пространства состояний) →
   **40 Lean-модулей**;
-- **506 утверждений** (`check ...`) всех **23 видов**, **1002 сгенерированные теоремы**
+- **508 утверждений** (`check ...`) всех **24 видов**, **1010 сгенерированных теорем**
   (с учётом вспомогательных), **0 `sorryAx`** (см. `scripts/check_axioms.py`);
 - **нативное ядро** `rea-core 0.5` (пороговые `unless` + общие линейные `when`-guards):
   BFS на 176 851 состоянии — **5.15 с** (Python) против **0.36 с** (C + ассемблер + ctypes),
@@ -125,6 +125,7 @@ check explore states
 | `check ranking имя: выражение` или `check ranking имя: auto` | линейное ранжирование (веса ≥ 0, убывает на 1); `auto` ищет веса 0..2 |
 | `check always имя: <формула>` | булева формула из линейных сравнений, истинная во **всех** достижимых состояниях: для конечного графа — через замкнутое множество, для бесконечного/большого — символьно из линейных инвариантов (`lin_invariant` + `omega`) |
 | `check ef имя: <формула>` | CTL EF: из каждого достижимого состояния существует путь в состояние, где формула истинна (таблица трасс-свидетелей) |
+| `check until имя: <P> until <Q>` | LTL Until: в каждом достижимом состоянии `P` или `Q`, и каждое исполнение из `x0` достигает `Q` (табличное/линейное ранжирование вне `Q`) |
 | `check reachable-if имя: <формула>` | существует достижимое состояние, где формула истинна (генерируется свидетель-трасса) |
 | `check unreachable-if имя: <формула>` | ни одно достижимое состояние не удовлетворяет формуле |
 | `check reachable имя: n1, ..., nn` | цель достижима (генерируется явная трасса) |
@@ -145,8 +146,8 @@ check explore states
 Имена — латиница/цифры/`_`, уникальны; зарезервированы `and`, `or`, `not`, `true`, `false`,
 `unless`. `network` и `species` идут до использования видов.
 
-**Формулы** (в `always`, `ef`, `reachable-if`, `unreachable-if`, `leads-to`, а также в целях
-`converge` и `inevitable`) строятся из сравнений линейных выражений:
+**Формулы** (в `always`, `ef`, `until`, `reachable-if`, `unreachable-if`, `leads-to`, а также
+в целях `converge` и `inevitable`) строятся из сравнений линейных выражений:
 
 ```
 формула := or ("=>" формула)?
@@ -193,6 +194,7 @@ not     := "not" not | "(" формула ")" | "true" | "false" | атом
 | Ранжирование только вне цели + формула на тупиках | `inevitable_of_rankingOutside` | каждое бесконечное исполнение посещает `P`, и каждый достижимый тупик удовлетворяет `P`; состояния из `P` можно посещать повторно |
 | Трасса + формула на свидетеле | `reachable_if_*` | `∃ x, Reachable x0 x ∧ P x` |
 | Таблица EF-трасс из каждого состояния `C` | `runTrace_sound` + `exists_pair_of_mem_map_fst` | CTL EF: `∀ x, Reachable x0 x → ∃ y, Reachable x y ∧ P y` |
+| Замкнутое `C` + ранжирование вне `Q` | `safe_of_closed` + `inevitable_of_tableOutside` | LTL Until: `Always (P ∨ Q)` и все исполнения достигают `Q` |
 | Трасса + замкнутое множество | `runTrace_sound` + `mem_of_reachable_of_closed` | полная характеристика `Reachable x0 x ↔ x ∈ C` (`exact`) |
 | Свидетель включённой реакции | `runTrace_sound` | `∃ x, Reachable x0 x ∧ enabled x r` (`can-fire`) |
 | `¬ enabled · r` на замкнутом `C` | `safe_of_closed` | реакция `r` мертва во всех достижимых состояниях (`dead-reaction`) |
@@ -224,7 +226,7 @@ not     := "not" not | "(" формула ")" | "true" | "false" | атом
   (без `native_decide`, без `sorry`).
 - **Автономная проверка без Python**: достаточно `Rea/Semantics.lean` и сгенерированных
   `Rea/Generated/*.lean` — они компилируются любым Lean 4.37.1 командой `lake build`.
-  `scripts/check_axioms.py` подтверждает: 1002 из 1002 теорем, `sorryAx` отсутствует.
+  `scripts/check_axioms.py` подтверждает: 1010 из 1010 теорем, `sorryAx` отсутствует.
 - «Безоговорочно» в абсолютном смысле всегда означает доверие ядру Lean и железу. Мы
   минимизируем TCB и явно перечисляем его; C-ядро и язык в него не входят. Направление
   дальнейшей работы — независимый маленький сертификатный чекер или формальная верификация
@@ -319,13 +321,13 @@ python scripts/gen_corpus.py
 
 ---
 
-## 4. Учебные примеры (`examples/`, 12 сетей, 139 утверждений в 15 Lean-модулях)
+## 4. Учебные примеры (`examples/`, 12 сетей, 141 утверждение в 15 Lean-модулях)
 
 | Файл | Сеть | Что доказано ядром Lean |
 |---|---|---|
 | `autocat.rea` | `2 A -> A + B`, `B -> C`, старт `(2,0,0)` | 8 утверждений: инвариант `A+B+C=2`; граница `A+B+C`; ранжирование `2A+B`; `always A+B+C<=2`; достижимость `(1,0,1)`; недостижимость `(0,0,3)` через инвариант; единственный тупик; `converge` к `(1,0,1)` |
-| `siphon.rea` | `A -> B`, `B + C -> 2 C`, старт `(2,0,0)` | 10 утверждений: инвариант; авто-ранжирование `2A+B`; сифон `{C}` ⇒ `C` не появится; `always C=0`; достижимость `(0,2,0)`; `can-fire r1`; **`dead-reaction r2`**; **CTL EF** `B=2` из любого состояния; недостижимость `(1,0,1)` через сифон; единственный тупик |
-| `switch.rea` | `A -> B`, `B -> A`, старт `(1,0)` | 10 утверждений: инвариант `A+B=1`; достижимость `(0,1)`; недостижимость `(0,0)`; отсутствие тупиков; **существование бесконечного исполнения** (`check cycle endless`); **неизбежная достижимость** `B=1` (`inevitable`); **`leads-to`**; **обратимость** (`reversible`); **CTL EF**: из любого состояния достижимо `B=1`; явный список из 2 состояний |
+| `siphon.rea` | `A -> B`, `B + C -> 2 C`, старт `(2,0,0)` | 11 утверждений: инвариант; авто-ранжирование `2A+B`; сифон `{C}` ⇒ `C` не появится; `always C=0`; достижимость `(0,2,0)`; `can-fire r1`; **`dead-reaction r2`**; **CTL EF** `B=2`; **LTL Until** `C=0 until B=2`; недостижимость `(1,0,1)` через сифон; единственный тупик |
+| `switch.rea` | `A -> B`, `B -> A`, старт `(1,0)` | 11 утверждений: инвариант `A+B=1`; достижимость `(0,1)`; недостижимость `(0,0)`; отсутствие тупиков; **существование бесконечного исполнения** (`check cycle endless`); **неизбежная достижимость** `B=1` (`inevitable`); **`leads-to`**; **обратимость** (`reversible`); **CTL EF**; **LTL Until** `A=1 or B=1 until B=1`; явный список из 2 состояний |
 | `approximate_majority.rea` | `X+Y -> 2B`, `B+X -> 2X`, `B+Y -> 2Y`, старт `(3,2,0)` | 6 утверждений: инвариант и граница `X+Y+B=5`; `always X+Y<=5`; перебор всех 21 состояния; **обе** консенсусные конфигурации `(5,0,0)` и `(0,5,0)` достижимы разными трассами (протокол стохастический) |
 | `mutex.rea` | химический протокол взаимного исключения для двух процессов | 12 утверждений: инварианты `Free+C1+C2=1`, `W1+C1+D1=1`, `W2+C2+D2=1` ⇒ **два процесса не могут одновременно быть в критической секции**; `always C1+C2<=1`; граница; ранжирование ⇒ завершаемость; ловушка `{Free,C1,C2}`; две недостижимости; достижимость финала; единственный тупик; перебор 8 состояний |
 | `nand.rea` | dual-rail CRN-вентиль `NOT(AND(x,y))` | 12 утверждений: на входе `x=1,y=1` выход `zF=1` достижим (`and_tt -> not_t`), `zT` недостижим через сифон `{xF,yF,wF,zT}`; `can-fire and_tt`; **`dead-reaction and_tf`** (вход `xF` отсутствует); инварианты `xT+xF-yT-yF=0` и `xT+xF+wT+wF+zT+zF=1`; граница; `always zT+zF<=1`; ранжирование; единственный тупик; перебор 3 состояний |
@@ -360,7 +362,7 @@ python scripts/gen_corpus.py
 реакции, `dead-reaction` для первой мёртвой, если она есть) и `exact` для сетей с ≤ 8
 достижимыми состояниями.
 
-Итого по всему проекту (**37 проверенных сетей, 40 Lean-модулей, 506 утверждений**):
+Итого по всему проекту (**37 проверенных сетей, 40 Lean-модулей, 508 утверждений**):
 
 | Вид `check` | Кол-во | | Вид `check` | Кол-во |
 |---|---:|---|---|---:|
@@ -375,13 +377,13 @@ python scripts/gen_corpus.py
 | `cycle` | 12 | | `siphon` | 18 |
 | `exact` | 24 | | `deadlock-free` | 10 |
 | `can-fire` | 28 | | `dead-reaction` | 18 |
-| `ef` | 2 | | | |
+| `ef` | 2 | | `until` | 2 |
 
-Сгенерировано **40 Lean-модулей**, **1002 теоремы** (основные + вспомогательные
+Сгенерировано **40 Lean-модулей**, **1010 теорем** (основные + вспомогательные
 `isSiphon_*`, `isRanking_*`, `closed_*`, `trace_*_ok`, `unique_*`, `isRanked_*`,
 `hcycle_*`, `isInevitableRank_*`, `inevitable_of_tableOutside`, `table_*_ok`,
 `lookupTrace`, `reachable_of_mem_table`, `reaches_of_mem_table` и т.п.);
-все 1002 проверены `lake build`, ни одна не зависит от `sorryAx`.
+все 1010 проверены `lake build`, ни одна не зависит от `sorryAx`.
 
 ---
 
@@ -406,7 +408,7 @@ rea-lab/
 │   ├── rea_core.h, rea_core.c      BFS, хеш-таблица, трассы, замкнутость, пороги (C99)
 │   ├── rea_kernel.S                x86-64 GAS: rea_enabled_fire (горячий путь)
 │   └── rea_core.dll                собранное ядро (~44 КБ)
-├── examples/*.rea                  12 учебных сетей (139 утверждений, 15 Lean-модулей)
+├── examples/*.rea                  12 учебных сетей (141 утверждение, 15 Lean-модулей)
 ├── corpus/*.rea                    24 сети корпуса (362 утверждения)
 ├── synthesis/threshold.rea         задача proof-carrying синтеза (пул candidate-реакций)
 ├── solutions/SynthThreshold.rea    синтезированная сеть (c1, c2), проверена Lean
@@ -419,7 +421,7 @@ rea-lab/
 ├── ci/ci.yml.example               GitHub Actions workflow (скопировать в .github/workflows/ci.yml)
 ├── LICENSE, pyproject.toml         MIT, Python-пакет rea-lab
 └── tests/
-    ├── test_rea_lang.py            47 тестов: парсер, формулы, пороги, when-guards, rates, multi-init сценарии, init-sweep, certify JSON, synthesize, inevitable, ef, auto-ранжирование, leads-to, reversible, exact, can-fire, dead-reaction, граничные случаи, символический always, cycle, корпус, Lean
+    ├── test_rea_lang.py            48 тестов: парсер, формулы, пороги, when-guards, rates, multi-init сценарии, init-sweep, certify JSON, synthesize, inevitable, ef, until, auto-ранжирование, leads-to, reversible, exact, can-fire, dead-reaction, граничные случаи, символический always, cycle, корпус, Lean
     └── test_native.py              6 тестов кросс-валидации C-ядра против Python (включая guards)
 ```
 
@@ -535,10 +537,10 @@ rea-lab/
 
 ```text
 python -m rea_lang build "examples/*.rea" "corpus/*.rea"
--> Записано файлов: 39, утверждений: 501
+-> Записано файлов: 39, утверждений: 503
 -> [1/39] ... [39/39] Rea.Generated.Unbounded: ok
 -> Build completed successfully (87 jobs).
--> Готово: Lean принял доказательства (сетей 39, утверждений 501; всего модулей: 40).
+-> Готово: Lean принял доказательства (сетей 39, утверждений 503; всего модулей: 40).
 
 python -m rea_lang synthesize synthesis/threshold.rea -o solutions/SynthThreshold.rea --verify
 -> Найдено решение: candidate {c1, c2} (реакций 2, сценариев 1, утверждений 5)
@@ -548,7 +550,7 @@ python -m rea_lang certify examples/nand_all_inputs.rea -o nand.cert.json
 -> Записано: nand.cert.json (схема rea-cert/1, модулей 4)
 
 python scripts/check_axioms.py
--> Проверено теорем: 1002 из 1002
+-> Проверено теорем: 1010 из 1010
 -> наборы аксиом: [propext, Classical.choice], [propext, Classical.choice, Quot.sound]
 -> OK: ни одна теорема не зависит от sorryAx.
 
@@ -556,7 +558,7 @@ python scripts/bench_native.py --total 100
 -> reachable states: 176851, python 5.154 s, native 0.356 s, speedup 14.5x, identical True
 
 python -m unittest discover -s tests
--> Ran 53 tests ... OK (skipped=1: интеграционный тест включается REA_LEAN_TESTS=1)
+-> Ran 54 tests ... OK (skipped=1: интеграционный тест включается REA_LEAN_TESTS=1)
 ```
 
 Чтобы добавить свою сеть: создайте `examples/my.rea`, запустите `discover`, перенесите

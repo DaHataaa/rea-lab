@@ -718,6 +718,27 @@ class EmitTests(unittest.TestCase):
             emit_lean(bad)
         self.assertIn("недостижимо", ctx.exception.message)
 
+    def test_until(self) -> None:
+        sw = parse_file(str(ROOT / "examples" / "switch.rea"))
+        em = emit_lean(sw)
+        self.assertIn("theorem until_safe_until_b", em.code)
+        self.assertIn("untilStep_safe_until_b", em.code)
+        bad = parse_text(
+            "network B\nspecies A, B\ninit A = 1, B = 0\nreaction r: A -> B\n"
+            "check until nope: A = 0 until B = 1\n"
+        )
+        with self.assertRaises(ReaError) as ctx:
+            emit_lean(bad)
+        self.assertIn("until нарушено", ctx.exception.message)
+        bad2 = parse_text(
+            "network C\nspecies A, B\ninit A = 1, B = 0\n"
+            "reaction r1: A -> B\nreaction r2: B -> A\n"
+            "check until nope: A = 1 or B = 1 until A = 2\n"
+        )
+        with self.assertRaises(ReaError) as ctx2:
+            emit_lean(bad2)
+        self.assertIn("цикл", ctx2.exception.message)
+
     def test_cycle(self) -> None:
         net = parse_file(str(ROOT / "examples" / "switch.rea"))
         em = emit_lean(net)
