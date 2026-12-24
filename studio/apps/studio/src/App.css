@@ -2155,3 +2155,290 @@ kbd {
 .tcb-note code {
   color: #9ecbff;
 }
+
+/* --------------------------------------------- resizable layout & browser */
+.workspace {
+  min-height: 0;
+  display: grid;
+  align-items: stretch;
+}
+
+.resize-handle {
+  position: relative;
+  z-index: 8;
+  flex: 0 0 auto;
+  touch-action: none;
+  user-select: none;
+  background: #0a1017;
+  transition: background 0.14s ease;
+}
+
+.resize-handle.vertical {
+  width: 5px;
+  cursor: col-resize;
+  border-left: 1px solid #121d2a;
+  border-right: 1px solid #121d2a;
+}
+
+.resize-handle.horizontal {
+  width: 100%;
+  height: 5px;
+  cursor: row-resize;
+  border-top: 1px solid #121d2a;
+  border-bottom: 1px solid #121d2a;
+}
+
+.resize-handle:hover,
+.resize-handle:active {
+  background: #1b3a52;
+}
+
+.resize-grip {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  background: #24384d;
+  border-radius: 99px;
+  opacity: 0.55;
+}
+
+.resize-handle.vertical .resize-grip {
+  width: 1px;
+  height: 28px;
+}
+
+.resize-handle.horizontal .resize-grip {
+  width: 28px;
+  height: 1px;
+}
+
+.resize-handle:hover .resize-grip {
+  opacity: 1;
+  background: #4cc9f0;
+}
+
+.center {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.editor-shell {
+  flex: 0 0 auto;
+  min-height: 150px;
+  overflow: hidden;
+}
+
+.bottom-panel {
+  flex: 1 1 0;
+  min-height: 140px;
+  overflow: hidden;
+}
+
+.panel-max-btn {
+  margin-left: 6px;
+  padding: 2px 5px;
+}
+
+.crumb-group {
+  color: #7188a1;
+  font-size: 11px;
+}
+
+.crumb-sep {
+  color: #3d5167;
+}
+
+.sidebar-title-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.icon-mini {
+  display: inline-grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  padding: 0;
+  border-radius: 5px;
+  border: 1px solid #223449;
+  background: #101b27;
+  color: #8da5be;
+  cursor: pointer;
+}
+
+.icon-mini:hover {
+  color: #d4ecff;
+  border-color: #3a5875;
+  background: #152434;
+}
+
+.sidebar-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 8px 8px;
+  padding: 5px 7px;
+  border-radius: 7px;
+  border: 1px solid #223449;
+  background: #0a1119;
+  color: #7289a1;
+}
+
+.sidebar-search:focus-within {
+  border-color: #4cc9f0;
+  box-shadow: 0 0 0 2px rgba(76, 201, 240, 0.08);
+}
+
+.sidebar-search input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: #e0eefc;
+  font: inherit;
+  font-size: 11px;
+}
+
+.sidebar-search input::placeholder {
+  color: #556b81;
+}
+
+.sidebar-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 18px 8px;
+  color: #61768d;
+  font-size: 10.5px;
+}
+
+.group-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  color: #7388a0;
+  padding: 5px 7px 4px;
+  border-radius: 5px;
+  font-size: 10px;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+}
+
+.group-toggle:hover {
+  background: #0f1a26;
+  color: #a9c0d8;
+}
+
+.group-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.group-count {
+  font-size: 9px;
+  color: #50657c;
+  letter-spacing: 0;
+}
+
+.group-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #4cc9f0;
+  flex: 0 0 auto;
+}
+
+.group-solutions .group-dot {
+  background: #a78bfa;
+}
+
+.group-corpus .group-dot {
+  background: #34d399;
+}
+
+.group-empty {
+  padding: 3px 10px 6px 21px;
+  color: #4f6378;
+  font-size: 9.5px;
+}
+
+.model-item {
+  align-items: flex-start;
+  gap: 7px;
+  padding: 5px 7px;
+}
+
+.model-item > svg {
+  margin-top: 2px;
+  color: #617b96;
+  flex: 0 0 auto;
+}
+
+.model-item-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.model-item-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.model-meta {
+  color: #5b7086;
+  font-size: 9px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.model-item.active > svg {
+  color: #4cc9f0;
+}
+
+.model-item.active .model-meta {
+  color: #7e9cb9;
+}
+
+.state-main {
+  min-width: 0;
+}
+
+.state-side {
+  flex: 0 0 auto;
+  width: 230px;
+}
+
+/* nicer topbar spacing on narrower windows */
+@media (max-width: 1260px) {
+  .brand {
+    min-width: 170px;
+  }
+  .brand-sub {
+    display: none;
+  }
+  .topbar {
+    gap: 10px;
+  }
+}
+
+@media (max-width: 1080px) {
+  .topbar-actions .pill {
+    display: none;
+  }
+}

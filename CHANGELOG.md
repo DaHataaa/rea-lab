@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.10.0 — 2026-12-24
+
+- **Resizable workspace**: drag handles for the left browser, right inspector,
+  editor/graph split and State Space side panel; sizes persist in
+  `localStorage`; double-click resets, maximize button expands/collapses the
+  graph/visualization panel.
+- **Browser слева**: поиск моделей (`Ctrl/Cmd+P`), сворачиваемые группы с
+  количеством, метаданные моделей (`species · reactions · claims`), кнопка
+  обновления workspace, цветовые маркеры групп, пустые состояния.
+- Topbar breadcrumbs (`group / file`), compact responsive topbar, improved
+  panel chrome and hover/resize feedback.
+- Rust `ModelFile` now carries parsed species/reaction/claim counters; test
+  validates metadata of `examples/switch.rea`.
+- Version bump 0.10.0, docs, packaged release.
+
 ## 0.9.0 — 2026-12-24
 
 - **Proof Inspector 2.0**: per-claim status icons (verified / failed / stale /

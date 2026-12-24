@@ -8,7 +8,13 @@ Cytoscape, с реальным разбором `.rea`, графом модел�
 ## Что уже работает
 
 - **Workspace Explorer** читает реальные модели из `../examples`, `../corpus`,
-  `../solutions` (42 сети) и показывает группы/файлы.
+  `../solutions` (42 сети): поиск (`Ctrl/Cmd+P`), сворачиваемые группы со
+  счётчиками, метаданные `species · reactions · claims`, кнопка обновления
+  списка, цветовые маркеры групп.
+- **Resizable layout**: перетаскиваемые разделители для браузера, инспектора,
+  границы редактор/визуализация и панели состояния; размеры сохраняются в
+  `localStorage`, двойной клик сбрасывает, кнопка maximize разворачивает граф.
+- **Breadcrumbs** в верхней панели (`group / file`) и адаптивный topbar.
 - **Monaco Editor** с подсветкой языка Rea, комментариями `#`/`//`/`/* */`,
   Unicode-алиасами (`→ ≤ ≥ ∧ ∨ ¬`) и сохранением по `Ctrl/Cmd+S`.
 - **Rust `rea-engine`**: лёгкий парсер/модель-саммари (network, species, init,
@@ -124,8 +130,11 @@ pnpm tauri build              # release + установщик (MSI/NSIS на Wi
 
 # горячие клавиши в приложении:
 #   Ctrl/Cmd+S — сохранить модель
+#   Ctrl/Cmd+P — фокус в поиск моделей слева
 #   F1 или ?   — Rea Reference & Help (поиск, шаблоны, контекстная справка)
-#   Esc        — закрыть справку
+#   Esc        — закрыть справку/обновления
+#   перетаскивание разделителей — менять ширину/высоту панелей,
+#   двойной клик по разделителю — сбросить размер
 
 cargo check --workspace
 cargo test --workspace        # engine + bridge + LSP + Tauri bridge tests
@@ -146,16 +155,16 @@ cargo run -p rea-lsp          # LSP-сервер (stdio)
 - `cargo test --workspace` покрывает engine, bridge, LSP, updater и Tauri-команды
   (включая `verify_model("examples/switch.rea")` и `run_simulation_preview`).
 
-## Релиз 0.9.0
+## Релиз 0.10.0
 
 Актуальный упакованный релиз опубликован на GitHub:
-**https://github.com/DaHataaa/rea-lab/releases/tag/v0.9.0**
+**https://github.com/DaHataaa/rea-lab/releases/tag/v0.10.0**
 
 Артефакты Windows x64:
 
-- `ReaStudio_0.9.0_x64_en-US.msi` — MSI-установщик;
-- `ReaStudio_0.9.0_x64-setup.exe` — NSIS-установщик (рекомендуется для обновления из приложения);
-- `ReaStudio_0.9.0_windows_x64_portable.zip` — portable `ReaStudio.exe` + README.
+- `ReaStudio_0.10.0_x64_en-US.msi` — MSI-установщик;
+- `ReaStudio_0.10.0_x64-setup.exe` — NSIS-установщик (рекомендуется для обновления из приложения);
+- `ReaStudio_0.10.0_windows_x64_portable.zip` — portable `ReaStudio.exe` + README.
 
 В приложении работает **Центр обновлений**: автопроверка GitHub Releases при
 запуске, badge `Update vX.Y.Z`, скачивание установщика в `Downloads` и запуск

@@ -12,6 +12,9 @@ struct ModelFile {
     path: String,
     name: String,
     group: String,
+    species: usize,
+    reactions: usize,
+    claims: usize,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -46,10 +49,20 @@ fn collect_models(dir: &Path, group: &str, root: &Path, out: &mut Vec<ModelFile>
             .and_then(|s| s.to_str())
             .unwrap_or("model")
             .to_string();
+        let (species, reactions, claims) = fs::read_to_string(&path)
+            .ok()
+            .map(|src| {
+                let parsed = analyze_model(src);
+                (parsed.species.len(), parsed.reactions.len(), parsed.claims.len())
+            })
+            .unwrap_or((0, 0, 0));
         out.push(ModelFile {
             path: rel_str,
             name,
             group: group.to_string(),
+            species,
+            reactions,
+            claims,
         });
     }
 }
@@ -192,7 +205,14 @@ mod tests {
     fn workspace_info_finds_models() {
         let info = workspace_info();
         assert!(!info.models.is_empty());
-        assert!(info.models.iter().any(|m| m.path == "examples/switch.rea"));
+        let switch = info
+            .models
+            .iter()
+            .find(|m| m.path == "examples/switch.rea")
+            .expect("switch.rea in workspace");
+        assert_eq!(switch.species, 2);
+        assert_eq!(switch.reactions, 2);
+        assert!(switch.claims >= 10);
         assert!(info.root.ends_with("rea-lab"));
     }
 

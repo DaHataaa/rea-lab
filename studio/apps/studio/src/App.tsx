@@ -23,6 +23,8 @@ import {
   Boxes,
   Braces,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Circle,
   Download,
   ExternalLink,
@@ -30,9 +32,10 @@ import {
   FlaskConical,
   GitBranch,
   HelpCircle,
-  Layers,
   Loader2,
+  Maximize2,
   Microscope,
+  Minimize2,
   Network,
   Play,
   RefreshCw,
@@ -46,6 +49,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { ModelGraph } from "./ModelGraph";
+import { ResizeHandle } from "./ResizeHandle";
 import { StateGraph } from "./StateGraph";
 import {
   registerReaIntelligence,
@@ -74,6 +78,33 @@ function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
   return `${(bytes / (1024 * 1024)).toFixed(2)} MiB`;
+}
+
+function usePersistentSize(key: string, initial: number, min: number, max: number) {
+  const [value, setValue] = useState<number>(() => {
+    try {
+      const raw = window.localStorage.getItem(key);
+      const parsed = raw === null ? NaN : Number(raw);
+      if (Number.isFinite(parsed)) return Math.min(max, Math.max(min, parsed));
+    } catch {
+      // localStorage may be unavailable in some webviews.
+    }
+    return initial;
+  });
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(key, String(value));
+    } catch {
+      // Ignore storage restrictions.
+    }
+  }, [key, value]);
+  const adjust = useCallback(
+    (delta: number) => {
+      setValue((v) => Math.min(max, Math.max(min, v + delta)));
+    },
+    [max, min],
+  );
+  return [value, setValue, adjust] as const;
 }
 
 const HELP_CATEGORIES: Array<ReferenceCategory | "all"> = [
@@ -132,6 +163,34 @@ function App() {
   const [selectedCert, setSelectedCert] = useState<CertEntry | null>(null);
   const [axiomResult, setAxiomResult] = useState<AxiomAuditResult | null>(null);
   const [axiomBusy, setAxiomBusy] = useState(false);
+  const [sidebarWidth, setSidebarWidth, adjustSidebar] = usePersistentSize(
+    "rea.sidebarWidth",
+    232,
+    180,
+    380,
+  );
+  const [inspectorWidth, setInspectorWidth, adjustInspector] = usePersistentSize(
+    "rea.inspectorWidth",
+    306,
+    240,
+    460,
+  );
+  const [stateSideWidth, setStateSideWidth, adjustStateSide] = usePersistentSize(
+    "rea.stateSideWidth",
+    230,
+    170,
+    360,
+  );
+  const [centerSplit, setCenterSplit, adjustCenterSplit] = usePersistentSize(
+    "rea.centerSplit",
+    54,
+    25,
+    82,
+  );
+  const [modelQuery, setModelQuery] = useState("");
+  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
+  const centerRef = useRef<HTMLElement | null>(null);
+  const modelSearchRef = useRef<HTMLInputElement | null>(null);
   const toastTimer = useRef<number | null>(null);
   const editorRef = useRef<EditorInstance | null>(null);
   const monacoRef = useRef<Monaco | null>(null);
@@ -287,6 +346,16 @@ function App() {
     return () => window.clearTimeout(timer);
   }, [content, selectedPath]);
 
+  const refreshWorkspace = useCallback(async () => {
+    try {
+      const info = await invoke<WorkspaceInfo>("workspace_info");
+      setWorkspace(info);
+      notify(`Список моделей обновлён: ${info.models.length}`);
+    } catch (error) {
+      notify(`Не удалось обновить список: ${String(error)}`);
+    }
+  }, [notify]);
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
@@ -295,11 +364,16 @@ function App() {
         (target.tagName === "INPUT" ||
           target.tagName === "TEXTAREA" ||
           target.isContentEditable);
-      if (event.key === "F1") {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "p") {
+        event.preventDefault();
+        modelSearchRef.current?.focus();
+        modelSearchRef.current?.select();
+      } else if (event.key === "F1") {
         event.preventDefault();
         setHelpOpen((v) => !v);
       } else if (event.key === "Escape") {
         setHelpOpen(false);
+        setUpdateOpen(false);
       } else if (event.key === "?" && !typing && !event.ctrlKey && !event.metaKey && !event.altKey) {
         event.preventDefault();
         setHelpOpen(true);
@@ -523,15 +597,38 @@ function App() {
     [helpCategory, helpQuery],
   );
 
-  const groupedModels = useMemo(() => {
-    const groups = new Map<string, ModelFile[]>();
+  const modelGroups = useMemo(() => {
+    const groups = new Map<string, { models: ModelFile[]; total: number }>();
+    const query = modelQuery.trim().toLowerCase();
     for (const model of workspace?.models ?? []) {
-      const list = groups.get(model.group) ?? [];
-      list.push(model);
-      groups.set(model.group, list);
+      const entry = groups.get(model.group) ?? { models: [], total: 0 };
+      entry.total += 1;
+      if (
+        !query ||
+        model.name.toLowerCase().includes(query) ||
+        model.path.toLowerCase().includes(query) ||
+        model.group.toLowerCase().includes(query)
+      ) {
+        entry.models.push(model);
+      }
+      groups.set(model.group, entry);
     }
-    return [...groups.entries()];
-  }, [workspace]);
+    return [...groups.entries()].map(([group, entry]) => ({
+      group,
+      models: entry.models,
+      total: entry.total,
+      collapsed: collapsedGroups.has(group),
+    }));
+  }, [collapsedGroups, modelQuery, workspace]);
+
+  const toggleGroup = useCallback((group: string) => {
+    setCollapsedGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(group)) next.delete(group);
+      else next.add(group);
+      return next;
+    });
+  }, []);
 
   const rates = useMemo(() => {
     const rows = (analysis?.reactions ?? []).map((rxn) => ({
@@ -542,6 +639,9 @@ function App() {
     return rows.map((r) => ({ ...r, pct: Math.max(6, (r.rate / max) * 100) }));
   }, [analysis]);
 
+  const pathSegments = selectedPath.split("/");
+  const selectedFileName = pathSegments.length > 0 ? pathSegments[pathSegments.length - 1] : "";
+  const selectedGroupPath = pathSegments.slice(0, -1).join("/");
   const speciesCount = analysis?.species.length ?? 0;
   const reactionCount = analysis?.reactions.length ?? 0;
   const claimCount = analysis?.claims.length ?? 0;
@@ -583,7 +683,13 @@ function App() {
           {selectedPath ? (
             <>
               <FileCode2 size={15} />
-              <span className="model-path">{selectedPath}</span>
+              {selectedGroupPath && (
+                <>
+                  <span className="crumb-group">{selectedGroupPath}</span>
+                  <span className="crumb-sep">/</span>
+                </>
+              )}
+              <span className="model-path">{selectedFileName}</span>
               {dirty && <span className="dirty-dot" title="Есть несохранённые изменения" />}
             </>
           ) : (
@@ -647,35 +753,93 @@ function App() {
         </div>
       </header>
 
-      <div className="workspace">
+      <div
+        className="workspace"
+        style={{
+          gridTemplateColumns: `${sidebarWidth}px 5px minmax(0, 1fr) 5px ${inspectorWidth}px`,
+        }}
+      >
         <aside className="sidebar">
           <div className="sidebar-title">
             <span>Workspace</span>
-            <span className="count-badge">{workspace?.models.length ?? 0}</span>
+            <div className="sidebar-title-actions">
+              <span className="count-badge">{workspace?.models.length ?? 0}</span>
+              <button
+                className="icon-mini"
+                onClick={() => void refreshWorkspace()}
+                title="Обновить список моделей"
+              >
+                <RefreshCw size={12} />
+              </button>
+            </div>
           </div>
           <div className="workspace-root" title={workspace?.root ?? ""}>
             <Boxes size={13} />
             <span>{workspace?.root ? workspace.root.split(/[\\/]/).slice(-2).join("/") : "rea-lab"}</span>
           </div>
+          <div className="sidebar-search">
+            <Search size={13} />
+            <input
+              ref={modelSearchRef}
+              value={modelQuery}
+              onChange={(e) => setModelQuery(e.target.value)}
+              placeholder="Поиск моделей…"
+              title="Поиск по имени, пути и группе · Ctrl/Cmd+P"
+            />
+            {modelQuery && (
+              <button
+                className="help-clear"
+                onClick={() => setModelQuery("")}
+                title="Очистить поиск"
+              >
+                <X size={11} />
+              </button>
+            )}
+          </div>
 
           <div className="sidebar-scroll">
-            {groupedModels.map(([group, models]) => (
-              <div className="model-group" key={group}>
-                <div className="group-label">
-                  <Layers size={12} /> {group}
-                </div>
-                {models.map((model) => (
-                  <button
-                    key={model.path}
-                    className={`model-item ${selectedPath === model.path ? "active" : ""}`}
-                    onClick={() => void openModel(model.path)}
-                    disabled={loadingModel}
-                  >
-                    <FileCode2 size={14} />
-                    <span>{model.name}</span>
-                    <small>.rea</small>
-                  </button>
-                ))}
+            {modelGroups.length === 0 && (
+              <div className="sidebar-empty">
+                <Search size={15} />
+                <span>Ничего не найдено</span>
+              </div>
+            )}
+            {modelGroups.map(({ group, models, total, collapsed }) => (
+              <div className={`model-group group-${group}`} key={group}>
+                <button
+                  className="group-label group-toggle"
+                  onClick={() => toggleGroup(group)}
+                  title={collapsed ? "Развернуть группу" : "Свернуть группу"}
+                >
+                  {collapsed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
+                  <span className="group-dot" />
+                  <span className="group-name">{group}</span>
+                  <span className="group-count">
+                    {modelQuery.trim() ? `${models.length}/${total}` : total}
+                  </span>
+                </button>
+                {!collapsed &&
+                  (models.length === 0 ? (
+                    <div className="group-empty">нет совпадений</div>
+                  ) : (
+                    models.map((model) => (
+                      <button
+                        key={model.path}
+                        className={`model-item ${selectedPath === model.path ? "active" : ""}`}
+                        onClick={() => void openModel(model.path)}
+                        disabled={loadingModel}
+                        title={`${model.path}\n${model.species} видов · ${model.reactions} реакций · ${model.claims} утверждений`}
+                      >
+                        <FileCode2 size={14} />
+                        <span className="model-item-main">
+                          <span className="model-item-name">{model.name}</span>
+                          <span className="model-meta">
+                            {model.species} sp · {model.reactions} rx · {model.claims} cl
+                          </span>
+                        </span>
+                      </button>
+                    ))
+                  ))}
               </div>
             ))}
           </div>
@@ -691,8 +855,15 @@ function App() {
           </div>
         </aside>
 
-        <main className="center">
-          <div className="editor-shell">
+        <ResizeHandle
+          orientation="vertical"
+          onDrag={adjustSidebar}
+          onDoubleClick={() => setSidebarWidth(232)}
+          title="Ширина браузера · двойной клик — сбросить"
+        />
+
+        <main className="center" ref={centerRef}>
+          <div className="editor-shell" style={{ flexBasis: `${centerSplit}%` }}>
             <div className="editor-tabs">
               <div className="editor-tab active">
                 <Braces size={13} />
@@ -739,6 +910,16 @@ function App() {
             </div>
           </div>
 
+          <ResizeHandle
+            orientation="horizontal"
+            onDrag={(delta) => {
+              const height = centerRef.current?.getBoundingClientRect().height ?? 600;
+              adjustCenterSplit((delta / Math.max(1, height)) * 100);
+            }}
+            onDoubleClick={() => setCenterSplit(54)}
+            title="Высота редактора / панели визуализации · двойной клик — сбросить"
+          />
+
           <section className="bottom-panel">
             <div className="panel-tabs">
               {(Object.keys(PANEL_META) as Panel[]).map((key) => {
@@ -768,6 +949,13 @@ function App() {
               <span className="panel-hint">
                 {speciesCount} species · {reactionCount} reactions · {claimCount} claims
               </span>
+              <button
+                className="btn tiny panel-max-btn"
+                onClick={() => setCenterSplit(centerSplit > 70 ? 52 : 82)}
+                title={centerSplit > 70 ? "Вернуть редактору место" : "Развернуть панель графа"}
+              >
+                {centerSplit > 70 ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+              </button>
             </div>
 
             <div className="panel-body">
@@ -848,7 +1036,16 @@ function App() {
                           selected={selectedState}
                           onSelect={setSelectedState}
                         />
-                        <aside className="state-side">
+                        <ResizeHandle
+                          orientation="vertical"
+                          onDrag={(delta) => adjustStateSide(-delta)}
+                          onDoubleClick={() => setStateSideWidth(230)}
+                          title="Ширина панели состояния · двойной клик — сбросить"
+                        />
+                        <aside
+                          className="state-side"
+                          style={{ width: stateSideWidth, flexBasis: stateSideWidth }}
+                        >
                           {selectedNode ? (
                             <>
                               <div className="state-side-title">
@@ -1277,6 +1474,13 @@ function App() {
             </div>
           </section>
         </main>
+
+        <ResizeHandle
+          orientation="vertical"
+          onDrag={(delta) => adjustInspector(-delta)}
+          onDoubleClick={() => setInspectorWidth(306)}
+          title="Ширина инспектора · двойной клик — сбросить"
+        />
 
         <aside className="inspector">
           <div className="inspector-title">

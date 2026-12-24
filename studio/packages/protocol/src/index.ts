@@ -47,6 +47,9 @@ export interface ModelFile {
   path: string;
   name: string;
   group: string;
+  species: number;
+  reactions: number;
+  claims: number;
 }
 
 export interface ModuleStatus {

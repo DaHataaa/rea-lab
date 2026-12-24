@@ -870,12 +870,15 @@ JupyterLab удобен для ноутбуков, но не является ID
 - **State Space Explorer**: Rust-парсер полной модели и BFS достижимых
   состояний, интерактивный граф, тупики/циклы/cap, выбор сценария и
   инспектор выбранного состояния;
+- **Удобная навигация и layout**: resizable-панели (браузер, инспектор,
+  редактор/граф, панель состояния) с сохранением размеров, maximize-кнопка,
+  поиск моделей `Ctrl+P`, сворачиваемые группы с метаданными и breadcrumbs;
 - **`rea-lsp`** на `tower-lsp` (диагностика/hover/full-sync) и **`rea-lean-bridge`**;
 - **Time Lab / State Space** — панели-заготовки с метриками и списком ставок.
 
 Подробности запуска, установленного окружения и локального GNU/LLVM workaround —
 в [`studio/README.md`](studio/README.md). Актуальный упакованный релиз:
-[Rea Studio v0.9.0](https://github.com/DaHataaa/rea-lab/releases/tag/v0.9.0)
+[Rea Studio v0.10.0](https://github.com/DaHataaa/rea-lab/releases/tag/v0.10.0)
 (MSI, NSIS setup, portable zip + встроенный центр обновлений).
 
 ---

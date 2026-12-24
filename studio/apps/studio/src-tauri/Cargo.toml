@@ -1,6 +1,6 @@
 [package]
 name = "studio"
-version = "0.9.0"
+version = "0.10.0"
 description = "Rea Studio — visual proof-carrying CRN workbench"
 authors = ["Rea Lab"]
 edition = "2021"
