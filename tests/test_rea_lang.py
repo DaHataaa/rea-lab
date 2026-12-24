@@ -86,6 +86,31 @@ class ParserTests(unittest.TestCase):
         self.assertEqual(net.init, [3, 0])
         self.assertEqual(net.reactions[0].prod, (0, 2))
 
+    def test_readability_syntax(self) -> None:
+        net = parse_text(
+            """
+            // line comment
+            network Readable
+            species A B C   /* whitespace-separated species */
+            init A = 2, B = 0, C = 0
+            reaction r1 [rate = 0.5]: A → B
+            reaction r2: B → C when A + B ≤ 2
+            check always safe: ¬ (C ≥ 1) ∨ A ≤ 2
+            check reachable: 0, 0, 2
+            /* block comment
+               spanning lines */
+            check invariant total: A + B + C = 2
+            """
+        )
+        self.assertEqual(net.species, ["A", "B", "C"])
+        self.assertEqual(net.reactions[0].prod, (0, 1, 0))
+        self.assertAlmostEqual(net.reactions[0].rate, 0.5)
+        self.assertEqual(len(net.reactions[1].guards), 1)
+        self.assertEqual([c.kind for c in net.claims], ["always", "reachable", "invariant"])
+        with self.assertRaises(ReaError) as ctx:
+            parse_text("network T\nspecies A\nreaction A -> A\n/* never closed\n")
+        self.assertIn("незакрытый", ctx.exception.message)
+
     def test_errors(self) -> None:
         cases = {
             "no network": "species A\nreaction A -> A\n",

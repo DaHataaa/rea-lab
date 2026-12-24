@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.0 — 2026-12-24
+
+- Language readability pass: `//` and `/* ... */` comments, Unicode math aliases
+  (`→ ≤ ≥ ≠ ∧ ∨ ¬ ⇒ × ·`), and whitespace-separated species lists; new parser
+  regression tests.
+- `README.md` gains the **Rea Studio** product vision: desktop research
+  environment on Tauri 2 + Rust engine/LSP + React/TypeScript + Monaco,
+  visualizations (model graph, state space, proof/certificate inspector, Time
+  Lab for Gillespie/CTMC/ODE, synthesis/sweep lab, research notebook), data
+  formats, roadmap, risks and success criteria.
+- 66 Python tests; language and proof counts unchanged (42 networks, 45 Lean
+  modules, 530 claims, 1127 theorems).
+
 ## 0.3.1 — 2026-12-24
 
 - Audit hardening of the independent `rea-cert/1` checker: malformed payloads

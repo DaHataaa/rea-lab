@@ -11,7 +11,10 @@ The language is intentionally tiny and readable:
     check reachable product: 0, 0, 2
     check unreachable stuck: 0, 1, 1
 
-Every statement occupies one line; `#` starts a comment.
+Every statement occupies one line.  Comments start with `#` or `//` and
+run to end of line; `/* ... */` is a non-nested block comment.  Unicode
+readability aliases (`→ ≤ ≥ ≠ ∧ ∨ ¬ ⇒ × ·`) are normalized to the canonical
+ASCII syntax before parsing, while ASCII remains the portable form.
 """
 
 from __future__ import annotations
@@ -72,6 +75,26 @@ _FORMULA_TOKEN_RE = re.compile(
 _FORMULA_KEYWORDS = {"and", "or", "not", "true", "false"}
 _FORMULA_CMP_OPS = {"<=", ">=", "<", ">", "=", "!="}
 _INEQ_RE = re.compile(r"(<=|>=|!=|=|<|>)")
+_UNICODE_ALIASES = (
+    ("→", " -> "),
+    ("⇒", " => "),
+    ("≤", "<="),
+    ("≥", ">="),
+    ("≠", "!="),
+    ("∧", " and "),
+    ("∨", " or "),
+    ("¬", " not "),
+    ("×", " * "),
+    ("·", " * "),
+)
+
+
+def _normalize_readability(text: str) -> str:
+    """Map optional Unicode math aliases to canonical ASCII tokens."""
+    for src, dst in _UNICODE_ALIASES:
+        if src in text:
+            text = text.replace(src, dst)
+    return text
 
 
 class _Parser:
@@ -462,7 +485,9 @@ class _Parser:
         m = _SPECIES_RE.match(content)
         if not m:
             raise self.err(lineno, "ожидается 'species A, B, C'")
-        names = [p.strip() for p in m.group(1).split(",")]
+        body = m.group(1)
+        raw_names = [p.strip() for p in (body.split(",") if "," in body else body.split())]
+        names = raw_names
         if not names or any(not n for n in names):
             raise self.err(lineno, "пустой или некорректный список видов")
         for name in names:
@@ -811,11 +836,51 @@ class _Parser:
         self.claims.append(Claim(kind=kind, name=name, line=lineno, payload=data))
 
     # ------------------------------------------------------------------- main
-    def _expanded_lines(self) -> list[tuple[int, str]]:
-        """Strip comments and expand `init ... for k in a..b` sweeps into scenarios."""
-        out: list[tuple[int, str]] = []
+    def _strip_comments(self) -> list[str]:
+        """Remove `#`/`//` line comments and `/* ... */` block comments,
+        preserving one output line per input line so diagnostics keep line
+        numbers unchanged."""
+        out: list[str] = []
+        in_block = False
+        block_start = 0
         for lineno, raw in enumerate(self.lines, start=1):
-            content = raw.split("#", 1)[0].strip()
+            chars: list[str] = []
+            i = 0
+            while i < len(raw):
+                if in_block:
+                    j = raw.find("*/", i)
+                    if j == -1:
+                        i = len(raw)
+                    else:
+                        in_block = False
+                        chars.append(" ")
+                        i = j + 2
+                else:
+                    if raw.startswith("/*", i):
+                        in_block = True
+                        block_start = lineno
+                        chars.append(" ")
+                        i += 2
+                    elif raw[i] == "#" or raw.startswith("//", i):
+                        break
+                    else:
+                        chars.append(raw[i])
+                        i += 1
+            out.append("".join(chars))
+        if in_block:
+            raise ReaError(
+                "незакрытый блочный комментарий /* ... */",
+                line=block_start,
+                path=self.path,
+            )
+        return out
+
+    def _expanded_lines(self) -> list[tuple[int, str]]:
+        """Strip comments, normalize readability aliases and expand
+        `init ... for k in a..b` sweeps into scenarios."""
+        out: list[tuple[int, str]] = []
+        for lineno, cleaned in enumerate(self._strip_comments(), start=1):
+            content = _normalize_readability(cleaned).strip()
             if not content:
                 continue
             m = re.fullmatch(
