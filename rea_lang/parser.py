@@ -80,6 +80,7 @@ class _Parser:
         self.seen_species = False
 
         self.reactions: list[Reaction] = []
+        self.candidate_reactions: list[Reaction] = []
         self.reaction_names: set[str] = set()
 
         self.claims: list[Claim] = []
@@ -527,10 +528,11 @@ class _Parser:
                 guards.append((tuple(b - a for a, b in zip(wl, wr)), cl - cr))
         return guards
 
-    def statement_reaction(self, content: str, lineno: int) -> None:
-        if not re.match(r"^reaction\b", content):
-            raise self.err(lineno, "ожидается 'reaction [имя:] 2 A + B -> C'")
-        after = content[len("reaction"):].lstrip()
+    def statement_reaction(self, content: str, lineno: int, candidate: bool = False) -> None:
+        keyword = "candidate" if candidate else "reaction"
+        if not re.match(rf"^{keyword}\b", content):
+            raise self.err(lineno, f"ожидается '{keyword} [имя:] 2 A + B -> C'")
+        after = content[len(keyword):].lstrip()
         colon = after.find(":")
         arrow = after.find("->")
         header_name: str | None = None
@@ -583,22 +585,24 @@ class _Parser:
             if name in self.reaction_names:
                 raise self.err(lineno, f"имя реакции '{name}' уже используется")
         else:
-            k = len(self.reactions) + 1
+            k = len(self.reactions) + len(self.candidate_reactions) + 1
             while f"r{k}" in self.reaction_names:
                 k += 1
             name = f"r{k}"
         self.reaction_names.add(name)
-        self.reactions.append(
-            Reaction(
-                name,
-                tuple(react),
-                tuple(prod),
-                lineno,
-                limits=tuple(limits),
-                guards=tuple(guards),
-                rate=rate,
-            )
+        rxn = Reaction(
+            name,
+            tuple(react),
+            tuple(prod),
+            lineno,
+            limits=tuple(limits),
+            guards=tuple(guards),
+            rate=rate,
         )
+        if candidate:
+            self.candidate_reactions.append(rxn)
+        else:
+            self.reactions.append(rxn)
 
     def statement_check(self, content: str, lineno: int) -> None:
         m = _CHECK_RE.match(content)
@@ -792,6 +796,10 @@ class _Parser:
                 if not self.seen_species:
                     raise self.err(lineno, "сначала объявите виды: species A, B, ...")
                 self.statement_reaction(content, lineno)
+            elif content.startswith("candidate"):
+                if not self.seen_species:
+                    raise self.err(lineno, "сначала объявите виды: species A, B, ...")
+                self.statement_reaction(content, lineno, candidate=True)
             elif content.startswith("check"):
                 if not self.seen_species:
                     raise self.err(lineno, "сначала объявите виды: species A, B, ...")
@@ -806,8 +814,11 @@ class _Parser:
             raise ReaError("в файле нет строки 'network Имя'", path=self.path)
         if not self.seen_species:
             raise ReaError("в файле нет строки 'species ...'", path=self.path)
-        if not self.reactions:
-            raise ReaError("в сети должна быть хотя бы одна реакция 'reaction ...'", path=self.path)
+        if not self.reactions and not self.candidate_reactions:
+            raise ReaError(
+                "в сети должна быть хотя бы одна реакция 'reaction ...' или 'candidate ...'",
+                path=self.path,
+            )
         scenarios = self.inits if self.inits else [[0] * len(self.species)]
         net = Network(
             name=self.net_name,
@@ -817,7 +828,13 @@ class _Parser:
             claims=list(self.claims),
             source_path=self.path,
             extra_inits=[list(s) for s in scenarios[1:]],
+            candidates=list(self.candidate_reactions),
         )
+
+        # In synthesis tasks (with `candidate` lines) claims are validated
+        # later, for each concrete subset of candidates chosen by the synthesizer.
+        if self.candidate_reactions:
+            return net
 
         # Semantic validation runs independently for every initial-state scenario.
         from .analysis import validate_network

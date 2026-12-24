@@ -231,6 +231,25 @@ class ParserTests(unittest.TestCase):
         self.assertFalse(enabled(net, 1, (3, 3, 1)))
         self.assertFalse(enabled(net, 1, (3, 2, 2)))
 
+    def test_synthesis_threshold(self) -> None:
+        import tempfile
+        from rea_lang.cli import cmd_synthesize
+
+        task = parse_file(str(ROOT / "synthesis" / "threshold.rea"))
+        self.assertEqual(len(task.candidates), 4)
+        self.assertEqual(len(task.reactions), 0)
+        out = Path(tempfile.gettempdir()) / "rea_synth_threshold_test.rea"
+        rc = cmd_synthesize(str(ROOT / "synthesis" / "threshold.rea"), str(out), 20000, None, False)
+        self.assertEqual(rc, 0)
+        text = out.read_text(encoding="utf-8")
+        body = "\n".join(l for l in text.splitlines() if not l.lstrip().startswith("#"))
+        self.assertIn("reaction c1: 2 A -> A + B", body)
+        self.assertIn("reaction c2: B -> C", body)
+        self.assertNotIn("candidate", body)
+        self.assertNotIn("reaction c3", body)
+        solved = parse_file(str(out))
+        self.assertEqual([r.name for r in solved.reactions], ["c1", "c2"])
+
     def test_certificate_export(self) -> None:
         import json
         from rea_lang.export import certificate_document

@@ -85,6 +85,7 @@ class Network:
     claims: list[Claim] = field(default_factory=list)
     source_path: str | None = None
     extra_inits: list[list[int]] = field(default_factory=list)
+    candidates: list[Reaction] = field(default_factory=list)
 
     @property
     def scenarios(self) -> list[list[int]]:

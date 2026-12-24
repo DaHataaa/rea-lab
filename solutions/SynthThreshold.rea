@@ -1,0 +1,22 @@
+# Задача proof-carrying синтеза: подобрать минимальный набор candidate-реакций,
+# чтобы сеть удовлетворяла всем утверждениям (инвариант, ранжирование,
+# достижимость C=1 без C>=2, ацикличность).
+# Решение ищется перебором подмножеств; каждый кандидат проверяется компилятором,
+# а итоговая сеть получает Lean-сертификаты.
+#
+# Запуск:
+#   python -m rea_lang synthesize synthesis/threshold.rea -o solutions/SynthThreshold.rea --verify
+
+network SynthThreshold
+
+species A, B, C
+init A = 2, B = 0, C = 0
+
+reaction c1: 2 A -> A + B
+reaction c2: B -> C
+
+check invariant total: A + B + C = 2
+check ranking steps: 2 A + B
+check reachable-if product: C = 1 and B = 0 and A = 1
+check unreachable-if no_double: C >= 2
+check acyclic terminates

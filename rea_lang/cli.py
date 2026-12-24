@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import argparse
+import copy
 import glob
+import itertools
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -21,6 +24,7 @@ from .analysis import (
     find_cycle,
     nullspace_invariants,
     simulate,
+    validate_network,
 )
 from .ast import Network
 from .errors import ReaError
@@ -273,6 +277,107 @@ def cmd_build(files: list[str], cap: int, verify: bool) -> int:
     return 0
 
 
+# ---------------------------------------------------------------- synthesize
+def _write_solved_source(
+    source_text: str, selected: list[int], candidate_lines: list[str], out_path: Path
+) -> None:
+    out_lines: list[str] = []
+    inserted = False
+    for raw in source_text.splitlines():
+        stripped = raw.split("#", 1)[0].strip()
+        if re.match(r"^candidate\b", stripped):
+            if not inserted:
+                for idx in selected:
+                    line = re.sub(r"^(\s*)candidate\b", r"\1reaction", candidate_lines[idx], count=1)
+                    out_lines.append(line)
+                inserted = True
+            continue
+        out_lines.append(raw)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text("\n".join(out_lines) + "\n", encoding="utf-8", newline="\n")
+
+
+def cmd_synthesize(
+    path: str, output: str | None, cap: int, max_size: int | None, verify: bool
+) -> int:
+    net = parse_file(path)
+    if not net.candidates:
+        print("ОШИБКА: в файле нет ни одной строки 'candidate ...'", file=sys.stderr)
+        return 1
+    source_text = Path(path).read_text(encoding="utf-8-sig")
+    candidate_lines = [
+        raw
+        for raw in source_text.splitlines()
+        if re.match(r"^candidate\b", raw.split("#", 1)[0].strip())
+    ]
+    if len(candidate_lines) != len(net.candidates):
+        print("ОШИБКА: не удалось сопоставить candidate-строки", file=sys.stderr)
+        return 1
+    fixed = list(net.reactions)
+    candidates = list(net.candidates)
+    limit = len(candidates) if max_size is None else min(max_size, len(candidates))
+    found = None
+    attempts = 0
+    for size in range(0, limit + 1):
+        for combo in itertools.combinations(range(len(candidates)), size):
+            if not fixed and not combo:
+                continue
+            attempts += 1
+            chosen = fixed + [candidates[i] for i in combo]
+            clone = Network(
+                name=net.name,
+                species=list(net.species),
+                init=list(net.init),
+                reactions=chosen,
+                claims=copy.deepcopy(net.claims),
+                source_path=net.source_path,
+                extra_inits=[list(s) for s in net.extra_inits],
+            )
+            try:
+                for scenario in clone.scenarios:
+                    probe = Network(
+                        name=clone.name,
+                        species=clone.species,
+                        init=list(scenario),
+                        reactions=clone.reactions,
+                        claims=clone.claims,
+                        source_path=clone.source_path,
+                    )
+                    validate_network(probe)
+                ems = emit_all_lean(clone, cap=cap)
+            except ReaError:
+                continue
+            found = (combo, ems)
+            break
+        if found is not None:
+            break
+    if found is None:
+        print(
+            f"ОШИБКА: проверено {attempts} подмножеств candidate-реакций, "
+            f"ни одно не удовлетворяет всем утверждениям",
+            file=sys.stderr,
+        )
+        return 1
+    combo, ems = found
+    if output:
+        out_path = Path(output)
+    else:
+        out_path = Path(path).with_name(Path(path).stem + ".solved.rea")
+    _write_solved_source(source_text, list(combo), candidate_lines, out_path)
+    names = ", ".join(candidates[i].name for i in combo)
+    certs = sum(len(e.certificates) for e in ems)
+    print(
+        f"Найдено решение: candidate {{{names}}} "
+        f"(реакций {len(fixed) + len(combo)}, сценариев {len(ems)}, утверждений {certs}); "
+        f"все сертификаты построены."
+    )
+    print(f"Записано: {out_path}")
+    if verify:
+        return cmd_build([str(out_path)], cap, True)
+    print(f"Проверить в Lean: python -m rea_lang build {out_path}")
+    return 0
+
+
 # ---------------------------------------------------------------------- main
 def build_arg_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
@@ -295,6 +400,13 @@ def build_arg_parser() -> argparse.ArgumentParser:
     c.add_argument("file")
     c.add_argument("-o", "--output", default=None, help="файл JSON (по умолчанию stdout)")
     c.add_argument("--cap", type=int, default=20000)
+
+    syn = sub.add_parser("synthesize", help="CEGIS-синтез: подобрать реакции из candidate-пула под утверждения")
+    syn.add_argument("file")
+    syn.add_argument("-o", "--output", default=None, help="куда записать решённую .rea")
+    syn.add_argument("--cap", type=int, default=20000)
+    syn.add_argument("--max-size", type=int, default=None, help="максимум candidate-реакций в решении")
+    syn.add_argument("--verify", action="store_true", help="сразу проверить решение через Lean")
 
     b = sub.add_parser("build", help="сгенерировать Lean-доказательства и проверить их через lake build")
     b.add_argument("files", nargs="+", help="файлы .rea или шаблоны вроде examples/*.rea")
@@ -331,6 +443,8 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.cmd == "build":
             return cmd_build(args.files, args.cap, not args.no_verify)
+        if args.cmd == "synthesize":
+            return cmd_synthesize(args.file, args.output, args.cap, args.max_size, args.verify)
     except ReaError as e:
         print(f"ОШИБКА: {e}", file=sys.stderr)
         return 1

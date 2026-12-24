@@ -12,11 +12,12 @@
 
 **Проверено ядром Lean (текущее состояние):**
 
-- **36 исходных сетей**: 12 учебных примеров + 24 сети корпуса (вентили, обратимые
-  walk-сети, масс-сохраняющие и случайные CRN; пороговые ингибиторы `unless`, общие
-  линейные guard-условия `when`, несколько начальных сценариев, нелинейная завершаемость,
-  неизбежная достижимость, бесконечные пространства состояний) → **39 Lean-модулей**;
-- **499 утверждений** (`check ...`) всех **22 видов**, **987 сгенерированных теорем**
+- **37 проверенных сетей**: 12 учебных примеров + 24 сети корпуса + 1 синтезированная
+  (вентили, обратимые walk-сети, масс-сохраняющие и случайные CRN; пороговые ингибиторы
+  `unless`, общие линейные guard-условия `when`, несколько начальных сценариев, нелинейная
+  завершаемость, неизбежная достижимость, бесконечные пространства состояний) →
+  **40 Lean-модулей**;
+- **504 утверждения** (`check ...`) всех **22 видов**, **996 сгенерированных теорем**
   (с учётом вспомогательных), **0 `sorryAx`** (см. `scripts/check_axioms.py`);
 - **нативное ядро** `rea-core 0.5` (пороговые `unless` + общие линейные `when`-guards):
   BFS на 176 851 состоянии — **5.15 с** (Python) против **0.36 с** (C + ассемблер + ctypes),
@@ -221,7 +222,7 @@ not     := "not" not | "(" формула ")" | "true" | "false" | атом
   (без `native_decide`, без `sorry`).
 - **Автономная проверка без Python**: достаточно `Rea/Semantics.lean` и сгенерированных
   `Rea/Generated/*.lean` — они компилируются любым Lean 4.37.1 командой `lake build`.
-  `scripts/check_axioms.py` подтверждает: 987 из 987 теорем, `sorryAx` отсутствует.
+  `scripts/check_axioms.py` подтверждает: 996 из 996 теорем, `sorryAx` отсутствует.
 - «Безоговорочно» в абсолютном смысле всегда означает доверие ядру Lean и железу. Мы
   минимизируем TCB и явно перечисляем его; C-ядро и язык в него не входят. Направление
   дальнейшей работы — независимый маленький сертификатный чекер или формальная верификация
@@ -357,27 +358,27 @@ python scripts/gen_corpus.py
 реакции, `dead-reaction` для первой мёртвой, если она есть) и `exact` для сетей с ≤ 8
 достижимыми состояниями.
 
-Итого по всему проекту (**36 исходных сетей, 39 Lean-модулей, 499 утверждений**):
+Итого по всему проекту (**37 проверенных сетей, 40 Lean-модулей, 504 утверждения**):
 
 | Вид `check` | Кол-во | | Вид `check` | Кол-во |
 |---|---:|---|---|---:|
-| `invariant` | 45 | | `unique-deadlock` | 21 |
+| `invariant` | 46 | | `unique-deadlock` | 21 |
 | `bound` | 30 | | `converge` | 9 |
 | `always` | 75 | | `inevitable` | 3 |
 | `explore` | 36 | | `leads-to` | 2 |
 | `reachable` | 31 | | `reversible` | 1 |
-| `ranking` | 18 | | `reachable-if` | 34 |
-| `unreachable` | 30 | | `unreachable-if` | 4 |
-| `acyclic` | 20 | | `trap` | 30 |
+| `ranking` | 19 | | `reachable-if` | 35 |
+| `unreachable` | 30 | | `unreachable-if` | 5 |
+| `acyclic` | 21 | | `trap` | 30 |
 | `cycle` | 12 | | `siphon` | 18 |
 | `exact` | 24 | | `deadlock-free` | 10 |
 | `can-fire` | 28 | | `dead-reaction` | 18 |
 
-Сгенерировано **39 Lean-модулей**, **987 теорем** (основные + вспомогательные
+Сгенерировано **40 Lean-модулей**, **996 теорем** (основные + вспомогательные
 `isSiphon_*`, `isRanking_*`, `closed_*`, `trace_*_ok`, `unique_*`, `isRanked_*`,
 `hcycle_*`, `isInevitableRank_*`, `inevitable_of_tableOutside`, `table_*_ok`,
 `lookupTrace`, `reachable_of_mem_table`, `reaches_of_mem_table` и т.п.);
-все 987 проверены `lake build`, ни одна не зависит от `sorryAx`.
+все 996 проверены `lake build`, ни одна не зависит от `sorryAx`.
 
 ---
 
@@ -390,7 +391,7 @@ rea-lab/
 ├── lakefile.toml, Rea.lean
 ├── Rea/
 │   ├── Semantics.lean              семантика CRN (пороговые ингибиторы) и теоремы-сертификаты
-│   └── Generated/                  39 сгенерированных модулей + All.lean
+│   └── Generated/                  40 сгенерированных модулей + All.lean
 ├── rea_lang/
 │   ├── ast.py, parser.py           AST, парсер DSL, булевы формулы, unless
 │   ├── analysis.py                 семантика, BFS (native/Python), RREF, сифоны,
@@ -404,6 +405,8 @@ rea-lab/
 │   └── rea_core.dll                собранное ядро (~44 КБ)
 ├── examples/*.rea                  12 учебных сетей (137 утверждений, 15 Lean-модулей)
 ├── corpus/*.rea                    24 сети корпуса (362 утверждения)
+├── synthesis/threshold.rea         задача proof-carrying синтеза (пул candidate-реакций)
+├── solutions/SynthThreshold.rea    синтезированная сеть (c1, c2), проверена Lean
 ├── benchmarks/majority20.rea       стресс-тест: 231 состояние, ~28 с
 ├── scripts/
 │   ├── gen_corpus.py               детерминированный генератор корпуса
@@ -413,7 +416,7 @@ rea-lab/
 ├── ci/ci.yml.example               GitHub Actions workflow (скопировать в .github/workflows/ci.yml)
 ├── LICENSE, pyproject.toml         MIT, Python-пакет rea-lab
 └── tests/
-    ├── test_rea_lang.py            45 тестов: парсер, формулы, пороги, when-guards, rates, multi-init сценарии, init-sweep, certify JSON, inevitable, auto-ранжирование, leads-to, reversible, exact, can-fire, dead-reaction, граничные случаи, символический always, cycle, корпус, Lean
+    ├── test_rea_lang.py            46 тестов: парсер, формулы, пороги, when-guards, rates, multi-init сценарии, init-sweep, certify JSON, synthesize, inevitable, auto-ранжирование, leads-to, reversible, exact, can-fire, dead-reaction, граничные случаи, символический always, cycle, корпус, Lean
     └── test_native.py              6 тестов кросс-валидации C-ядра против Python (включая guards)
 ```
 
@@ -463,8 +466,10 @@ rea-lab/
 - `deadlock-free` — «в каждом достижимом состоянии есть включённая реакция»; `converge`
   сильнее: все максимальные исполнения конечны и заканчиваются в цели, но требует полного
   конечного перебора и линейного либо табличного (`auto`) ранжирования.
-- Нет синтеза сети по спецификации, нет LTL/CTL, нет непрерывной/стохастической теории,
-  нет компиляции в ДНК-реакции.
+- Синтез работает как proof-carrying подбор подмножества из пула `candidate`-реакций
+  (`python -m rea_lang synthesize ...`); произвольная грамматика реакций и CEGIS по
+  параметрам/шаблонам пока не реализованы. Нет LTL/CTL, непрерывной/стохастической теории,
+  компиляции в ДНК-реакции.
 - Нативное ядро ускоряет только недоверенный поиск; оно использует `uint64` и при больших
   коэффициентах автоматически уступает Python. Ассемблерная функция написана под Windows
   x64 ABI; на других платформах DLL не собирается без адаптации (Python-fallback работает
@@ -530,13 +535,17 @@ python -m rea_lang build "examples/*.rea" "corpus/*.rea"
 -> Записано файлов: 39, утверждений: 499
 -> [1/39] ... [39/39] Rea.Generated.Unbounded: ok
 -> Build completed successfully (87 jobs).
--> Готово: Lean принял доказательства (сетей 39, утверждений 499; всего модулей: 39).
+-> Готово: Lean принял доказательства (сетей 39, утверждений 499; всего модулей: 40).
+
+python -m rea_lang synthesize synthesis/threshold.rea -o solutions/SynthThreshold.rea --verify
+-> Найдено решение: candidate {c1, c2} (реакций 2, сценариев 1, утверждений 5)
+-> Rea.Generated.SynthThreshold: ok
 
 python -m rea_lang certify examples/nand_all_inputs.rea -o nand.cert.json
 -> Записано: nand.cert.json (схема rea-cert/1, модулей 4)
 
 python scripts/check_axioms.py
--> Проверено теорем: 987 из 987
+-> Проверено теорем: 996 из 996
 -> наборы аксиом: [propext, Classical.choice], [propext, Classical.choice, Quot.sound]
 -> OK: ни одна теорема не зависит от sorryAx.
 
@@ -544,7 +553,7 @@ python scripts/bench_native.py --total 100
 -> reachable states: 176851, python 5.154 s, native 0.356 s, speedup 14.5x, identical True
 
 python -m unittest discover -s tests
--> Ran 51 tests ... OK (skipped=1: интеграционный тест включается REA_LEAN_TESTS=1)
+-> Ran 52 tests ... OK (skipped=1: интеграционный тест включается REA_LEAN_TESTS=1)
 ```
 
 Чтобы добавить свою сеть: создайте `examples/my.rea`, запустите `discover`, перенесите
