@@ -865,8 +865,9 @@ JupyterLab удобен для ноутбуков, но не является ID
   `Certify` — `rea-cert/1` + независимый `check-cert`; вкладки **Результат /
   Сертификаты (payload + Lean) / TCB** с аудитом аксиом и границей доверия;
 - **Центр обновлений**: автопроверка GitHub Releases при запуске, badge
-  `Update vX.Y.Z`, кнопка «Обновить сейчас» (пассивная установка + автоперезапуск
-  через NSIS `/P /UPDATE /R`, либо passive MSI) и ручное скачивание в `Downloads`;
+  `Update vX.Y.Z`, кнопка «Обновить сейчас» (UAC-запуск через
+  `ShellExecuteExW`/`runas`, пассивная установка + автоперезапуск через NSIS
+  `/P /UPDATE /R`, либо passive MSI) и ручное скачивание в `Downloads`;
   **Time Lab 3.0** — Rust Gillespie-симуляция + детерминированный ODE (RK4) и
   интерактивный ECharts-график сравнения траекторий с панелью событий;
 - **Новая модель из шаблона** (`+` / `Ctrl+N`) с созданием в `solutions/` и
@@ -880,11 +881,12 @@ JupyterLab удобен для ноутбуков, но не является ID
   редактор/граф, панель состояния) с сохранением размеров, maximize-кнопка,
   поиск моделей `Ctrl+P`, сворачиваемые группы с метаданными и breadcrumbs;
 - **`rea-lsp`** на `tower-lsp` (диагностика/hover/full-sync) и **`rea-lean-bridge`**;
-- **Time Lab / State Space** — панели-заготовки с метриками и списком ставок.
+- **Time Lab / State Space** — полноценные исследовательские панели: Gillespie +
+  ODE RK4 на ECharts и BFS-граф состояний с witness-путями и циклами.
 
 Подробности запуска, установленного окружения и локального GNU/LLVM workaround —
 в [`studio/README.md`](studio/README.md). Актуальный упакованный релиз:
-[Rea Studio v0.14.0](https://github.com/DaHataaa/rea-lab/releases/tag/v0.14.0)
+[Rea Studio v0.14.1](https://github.com/DaHataaa/rea-lab/releases/tag/v0.14.1)
 (MSI, NSIS setup perMachine в Program Files, portable zip + встроенный центр обновлений).
 
 ---

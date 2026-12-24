@@ -289,7 +289,7 @@ pub fn download_asset(url: &str, file_name: &str, dest_dir: Option<&str>) -> Res
     })
 }
 
-fn update_launch_spec(path: &str) -> Result<(&'static str, Vec<String>), String> {
+fn update_launch_spec(path: &str) -> Result<(String, Vec<String>), String> {
     let ext = Path::new(path)
         .extension()
         .and_then(|s| s.to_str())
@@ -297,9 +297,8 @@ fn update_launch_spec(path: &str) -> Result<(&'static str, Vec<String>), String>
         .to_ascii_lowercase();
     if ext == "exe" {
         Ok((
-            "",
+            path.to_string(),
             vec![
-                path.to_string(),
                 "/P".to_string(),
                 "/UPDATE".to_string(),
                 "/R".to_string(),
@@ -307,7 +306,7 @@ fn update_launch_spec(path: &str) -> Result<(&'static str, Vec<String>), String>
         ))
     } else if ext == "msi" {
         Ok((
-            "msiexec",
+            "msiexec".to_string(),
             vec![
                 "/i".to_string(),
                 path.to_string(),
@@ -323,29 +322,120 @@ fn update_launch_spec(path: &str) -> Result<(&'static str, Vec<String>), String>
     }
 }
 
+/// Quote one argument using the Windows command-line rules understood by
+/// `CommandLineToArgvW` / MSVC CRT (backslashes before a quote are doubled).
+fn quote_windows_arg(arg: &str) -> String {
+    if !arg.is_empty() && !arg.chars().any(|c| c == ' ' || c == '\t' || c == '"') {
+        return arg.to_string();
+    }
+    let mut out = String::with_capacity(arg.len() + 2);
+    out.push('"');
+    let mut backslashes = 0usize;
+    for ch in arg.chars() {
+        match ch {
+            '\\' => backslashes += 1,
+            '"' => {
+                out.push_str(&"\\".repeat(backslashes * 2 + 1));
+                out.push('"');
+                backslashes = 0;
+            }
+            _ => {
+                out.push_str(&"\\".repeat(backslashes));
+                backslashes = 0;
+                out.push(ch);
+            }
+        }
+    }
+    out.push_str(&"\\".repeat(backslashes * 2));
+    out.push('"');
+    out
+}
+
+fn join_windows_args(args: &[String]) -> String {
+    args.iter()
+        .map(|a| quote_windows_arg(a))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+#[cfg(target_os = "windows")]
+fn wide_null(text: &str) -> Vec<u16> {
+    text.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+/// Launch an installer elevated through `ShellExecuteExW` with the `runas`
+/// verb.  The per-machine NSIS setup and `msiexec` carry a
+/// requireAdministrator manifest, so a plain `CreateProcess` fails with
+/// ERROR_ELEVATION_REQUIRED (os error 740).  `runas` shows the standard UAC
+/// consent prompt and returns ERROR_CANCELLED (1223) when the user declines.
+fn launch_elevated(program: &str, args: &[String]) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, ERROR_CANCELLED};
+        use windows_sys::Win32::UI::Shell::{
+            ShellExecuteExW, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW,
+        };
+        use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+
+        let verb = wide_null("runas");
+        let file = wide_null(program);
+        let params_text = join_windows_args(args);
+        let params = if params_text.is_empty() {
+            None
+        } else {
+            Some(wide_null(&params_text))
+        };
+        let mut info: SHELLEXECUTEINFOW = unsafe { std::mem::zeroed() };
+        info.cbSize = std::mem::size_of::<SHELLEXECUTEINFOW>() as u32;
+        info.fMask = SEE_MASK_NOASYNC | SEE_MASK_NOCLOSEPROCESS;
+        info.lpVerb = verb.as_ptr();
+        info.lpFile = file.as_ptr();
+        info.lpParameters = params.as_ref().map_or(std::ptr::null(), |p| p.as_ptr());
+        info.nShow = SW_SHOWNORMAL;
+
+        let ok = unsafe { ShellExecuteExW(&mut info) };
+        if ok == 0 {
+            let code = unsafe { GetLastError() };
+            if code == ERROR_CANCELLED {
+                return Err(
+                    "Запрос прав администратора (UAC) отменён. Установка не запущена — попробуйте ещё раз и нажмите «Да» в окне UAC.".to_string(),
+                );
+            }
+            let io = std::io::Error::from_raw_os_error(code as i32);
+            return Err(format!(
+                "Не удалось запустить установщик с правами администратора: {io} (код {code})"
+            ));
+        }
+        if !info.hProcess.is_null() {
+            unsafe {
+                CloseHandle(info.hProcess);
+            }
+        }
+        Ok(())
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        Command::new(program)
+            .args(args)
+            .spawn()
+            .map_err(|e| format!("не удалось запустить установщик: {e}"))?;
+        Ok(())
+    }
+}
+
 /// One-click "update now": download and start the installer in Tauri's
 /// update mode (`/P /UPDATE /R` for NSIS, passive MSI for `.msi`).
 pub fn install_update_now(url: &str, file_name: &str) -> Result<InstallNowResult, String> {
     let downloaded = download_asset(url, file_name, None)?;
     let (program, args) = update_launch_spec(&downloaded.path)?;
-    let is_nsis = program.is_empty();
-    if is_nsis {
-        Command::new(Path::new(&downloaded.path))
-            .args(&args[1..])
-            .spawn()
-            .map_err(|e| format!("не удалось запустить установщик: {e}"))?;
-    } else {
-        Command::new(program)
-            .args(&args)
-            .spawn()
-            .map_err(|e| format!("не удалось запустить {program}: {e}"))?;
-    }
+    let is_nsis = program.to_ascii_lowercase().ends_with(".exe");
+    launch_elevated(&program, &args)?;
     Ok(InstallNowResult {
         ok: true,
         path: downloaded.path,
         bytes: downloaded.bytes,
         message: if is_nsis {
-            "Пассивная установка запущена. Rea Studio сейчас закроется и перезапустится автоматически.".to_string()
+            "Пассивная установка запущена (UAC подтверждён). Rea Studio сейчас закроется и перезапустится автоматически.".to_string()
         } else {
             "MSI-установка запущена в пассивном режиме. После завершения откройте Rea Studio заново.".to_string()
         },
@@ -366,17 +456,19 @@ pub fn launch_installer(path: &str) -> Result<String, String> {
         .unwrap_or("")
         .to_ascii_lowercase();
     if ext == "exe" {
-        Command::new(p)
-            .spawn()
-            .map_err(|e| format!("не удалось запустить установщик: {e}"))?;
-        Ok("Установщик запущен. Завершите установку и перезапустите Rea Studio.".to_string())
+        launch_elevated(path, &[])?;
+        Ok("Установщик запущен (UAC). Завершите установку и перезапустите Rea Studio.".to_string())
     } else if ext == "msi" {
-        Command::new("msiexec")
-            .args(["/i"])
-            .arg(p)
-            .spawn()
-            .map_err(|e| format!("не удалось запустить msiexec: {e}"))?;
-        Ok("Установщик MSI запущен. Завершите установку и перезапустите Rea Studio.".to_string())
+        launch_elevated(
+            "msiexec",
+            &[
+                "/i".to_string(),
+                path.to_string(),
+                "/passive".to_string(),
+                "/norestart".to_string(),
+            ],
+        )?;
+        Ok("Установщик MSI запущен (UAC). Завершите установку и перезапустите Rea Studio.".to_string())
     } else if ext == "zip" {
         Err("Portable zip нужно распаковать вручную".to_string())
     } else {
@@ -421,10 +513,10 @@ mod tests {
     #[test]
     fn builds_one_click_update_launch_spec() {
         let (program, args) = update_launch_spec("C:/Downloads/ReaStudio-setup.exe").unwrap();
-        assert!(program.is_empty());
+        assert!(program.ends_with("ReaStudio-setup.exe"));
         assert_eq!(
-            &args[1..],
-            &[
+            args,
+            vec![
                 "/P".to_string(),
                 "/UPDATE".to_string(),
                 "/R".to_string()
@@ -436,6 +528,32 @@ mod tests {
         assert!(args.contains(&"/passive".to_string()));
         assert!(args.contains(&"/norestart".to_string()));
         assert!(update_launch_spec("C:/Downloads/portable.zip").is_err());
+    }
+
+    #[test]
+    fn quotes_windows_installer_args_with_spaces_and_unicode() {
+        assert_eq!(quote_windows_arg("/passive"), "/passive");
+        assert_eq!(
+            quote_windows_arg("C:\\Program Files\\Rea Studio\\update.msi"),
+            "\"C:\\Program Files\\Rea Studio\\update.msi\""
+        );
+        assert_eq!(
+            join_windows_args(&[
+                "/i".to_string(),
+                "C:\\Users\\Иван Иванов\\Downloads\\Rea Studio_0.14.1_x64_en-US.msi".to_string(),
+                "/passive".to_string(),
+                "/norestart".to_string(),
+            ]),
+            "/i \"C:\\Users\\Иван Иванов\\Downloads\\Rea Studio_0.14.1_x64_en-US.msi\" /passive /norestart"
+        );
+        // Trailing backslashes must be doubled before the closing quote; a
+        // quote inside an argument must be escaped.
+        assert_eq!(
+            quote_windows_arg("C:\\dir with space\\"),
+            "\"C:\\dir with space\\\\\""
+        );
+        assert_eq!(quote_windows_arg("a\"b"), "\"a\\\"b\"");
+        assert_eq!(quote_windows_arg(""), "\"\"");
     }
 
     #[test]

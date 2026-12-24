@@ -158,9 +158,10 @@ cargo run -p rea-lsp          # LSP-сервер (stdio)
 Проверенный результат на этой машине:
 
 - `pnpm build` — успешно, `dist/` собирается;
-- `cargo test --workspace` - 30 тестов Rust (engine unit + 42-модельный integration,
-  Gillespie + ODE RK4, bridge, LSP, updater, Tauri-команды, включая реальный
-  Lean build, `certify_model`, `explore_state_space`, `simulate_trace`,
+- `cargo test --workspace` - 31 тест Rust (engine unit + 42-модельный integration,
+  Gillespie + ODE RK4, bridge, LSP, updater, включая UAC-запуск через
+  `ShellExecuteExW`/`runas` и квотирование Windows-аргументов, Tauri-команды,
+  реальный Lean build, `certify_model`, `explore_state_space`, `simulate_trace`,
   `simulate_ode` и шаблоны новых моделей; 1 сетевой тест ignored);
 - `pnpm tauri build --debug --no-bundle` — собран `D:\rea-target\debug\studio.exe`;
 - приложение запускается и остаётся работать (проверено запуском на 6 секунд);
@@ -169,19 +170,26 @@ cargo run -p rea-lsp          # LSP-сервер (stdio)
 - `cargo test --workspace` покрывает engine, bridge, LSP, updater и Tauri-команды
   (включая `verify_model("examples/switch.rea")` и `run_simulation_preview`).
 
-## Релиз 0.14.0
+## Релиз 0.14.1
 
 Актуальный упакованный релиз опубликован на GitHub:
-**https://github.com/DaHataaa/rea-lab/releases/tag/v0.14.0**
+**https://github.com/DaHataaa/rea-lab/releases/tag/v0.14.1**
 
 Артефакты Windows x64:
 
-- `ReaStudio_0.14.0_x64_en-US.msi` — MSI-установщик (system-wide);
-- `ReaStudio_0.14.0_x64-setup.exe` — NSIS `perMachine` (установка в `Program Files`, требует UAC/администратора; используется для обновления в один клик);
-- `ReaStudio_0.14.0_windows_x64_portable.zip` — portable `ReaStudio.exe` + README.
+- `ReaStudio_0.14.1_x64_en-US.msi` — MSI-установщик (system-wide);
+- `ReaStudio_0.14.1_x64-setup.exe` — NSIS `perMachine` (установка в `Program Files`, требует UAC/администратора; используется для обновления в один клик);
+- `ReaStudio_0.14.1_windows_x64_portable.zip` — portable `ReaStudio.exe` + README.
 
 > Установщики `perMachine` ставят приложение в `Program Files`; при установке и
 > одно-кликовом обновлении Windows запросит права администратора (UAC).
+> В 0.14.1 запуск установщика из Studio исправлен: используется
+> `ShellExecuteExW` с verb `runas`, поэтому UAC-запрос появляется корректно
+> (в 0.14.0 обычный `CreateProcess` падал с `os error 740`).
+>
+> Если у вас установлена 0.14.0, один раз запустите
+> `ReaStudio_0.14.1_x64-setup.exe` вручную (или MSI) — после этого кнопка
+> «Обновить сейчас» в Центре обновлений работает автоматически.
 
 В приложении работает **Центр обновлений**: автопроверка GitHub Releases при
 запуске, badge `Update vX.Y.Z`, скачивание установщика в `Downloads` и запуск
