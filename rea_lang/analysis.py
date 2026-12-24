@@ -366,7 +366,7 @@ def validate_network(net: Network) -> None:
                 raise _claim_error(net, claim, f"множество {{{names}}} не является ловушкой")
         elif k == "converge":
             w = p["weights"]
-            if not is_ranking(net, w, 1):
+            if w is not None and not is_ranking(net, w, 1):
                 for rxn in net.reactions:
                     react = sum(a * b for a, b in zip(w, rxn.react))
                     prod = sum(a * b for a, b in zip(w, rxn.prod))

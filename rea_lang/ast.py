@@ -145,7 +145,8 @@ def claim_summary(net: Network, claim: Claim) -> str:
             goal = net.format_state(p["target"], named=False)
         else:
             goal = format_formula(net, p["formula"])
-        return f"converge {claim.name}: {net.format_linear(p['weights'])} -> {goal}"
+        rk = net.format_linear(p["weights"]) if p["weights"] is not None else "auto"
+        return f"converge {claim.name}: {rk} -> {goal}"
     if k == "bound":
         return f"bound {claim.name}: " + net.format_linear(claim.payload["weights"])
     if k == "always":
@@ -156,10 +157,8 @@ def claim_summary(net: Network, claim: Claim) -> str:
         return f"{k} {claim.name}: {net.format_state(claim.payload['target'], named=False)}"
     if k == "inevitable":
         p = claim.payload
-        return (
-            f"inevitable {claim.name}: {net.format_linear(p['weights'])} -> "
-            f"{format_formula(net, p['formula'])}"
-        )
+        rk = net.format_linear(p["weights"]) if p["weights"] is not None else "auto"
+        return f"inevitable {claim.name}: {rk} -> {format_formula(net, p['formula'])}"
     if k in ("can-fire", "dead-reaction"):
         return f"{k} {claim.name}: {claim.payload['reaction']}"
     if k == "leads-to":

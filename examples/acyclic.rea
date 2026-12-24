@@ -14,6 +14,8 @@ reaction r2: 2 B + 2 C -> A + 2 B
 reaction r3: A + C -> 2 B + 2 C
 
 check acyclic terminates
+check converge final: auto -> 1, 5, 0
+check inevitable final_cond: auto -> A = 1 and B = 5
 check always a_le_two: A <= 2
 check always c_le_three: C <= 3
 check reachable-if b_large: B >= 5

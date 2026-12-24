@@ -791,6 +791,50 @@ theorem inevitable_of_rankingOutside (P : State n → Prop) [DecidablePred P]
   · intro x hx hd
     exact hterm x (N.mem_of_reachable_of_closed C hC hx0 hx) hd
 
+/-- **Inevitable reachability with a state-dependent table rank outside `P`.**
+This is the table analogue of `inevitable_of_rankingOutside`: no linear potential
+is required; the rank only has to decrease on transitions that stay outside `P`. -/
+theorem inevitable_of_tableOutside (P : State n → Prop) [DecidablePred P]
+    (C : List (State n)) (hC : N.Closed C) {x0 : State n} (hx0 : x0 ∈ C)
+    (l : List (State n × Nat))
+    (hterm : ∀ x, x ∈ C → (¬ ∃ r : Fin m, N.enabled x r) → P x)
+    (hrank : ∀ x, x ∈ C → ¬ P x → ∀ r : Fin m, N.enabled x r →
+      P (N.fire x r) ∨ pairRankOf l (N.fire x r) < pairRankOf l x) :
+    (∀ f : Nat → State n, f 0 = x0 → (∀ i, N.Step (f i) (f (i + 1))) → ∃ i, P (f i)) ∧
+    (∀ x : State n, N.Reachable x0 x → (¬ ∃ r : Fin m, N.enabled x r) → P x) := by
+  constructor
+  · intro f h0 hf
+    by_cases h : ∃ i, P (f i)
+    · exact h
+    · exfalso
+      have hno : ∀ i, ¬ P (f i) := fun i hi => h ⟨i, hi⟩
+      have hreach : ∀ i, N.Reachable x0 (f i) := by
+        intro i
+        induction i with
+        | zero => rw [h0]; exact Reachable.refl
+        | succ i ih => exact Reachable.tail ih (hf i)
+      have hstep : ∀ i, pairRankOf l (f (i + 1)) < pairRankOf l (f i) := by
+        intro i
+        obtain ⟨t, hen, hfire⟩ := hf i
+        have hh := hrank (f i) (N.mem_of_reachable_of_closed C hC hx0 (hreach i)) (hno i) t hen
+        have hnotP : ¬ P (N.fire (f i) t) := by
+          rw [← hfire]
+          exact hno (i + 1)
+        have hlt := hh.resolve_left hnotP
+        rw [hfire]
+        exact hlt
+      have hbound : ∀ i, pairRankOf l (f i) + i ≤ pairRankOf l (f 0) := by
+        intro i
+        induction i with
+        | zero => simp
+        | succ i ih =>
+            have hlt := hstep i
+            omega
+      have hcontra := hbound (pairRankOf l (f 0) + 1)
+      omega
+  · intro x hx hd
+    exact hterm x (N.mem_of_reachable_of_closed C hC hx0 hx) hd
+
 end CRN
 
 end Rea

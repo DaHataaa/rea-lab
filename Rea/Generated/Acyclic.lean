@@ -52,7 +52,7 @@ theorem acyclic_terminates (f : Nat → State 3)
     (x0 := x0) (hx0 := ⟨5, by decide⟩) (f := f) (hf := hf) (h0 := h0)
 
 /-- Замкнутое надмножество достижимых состояний (6 шт.). -/
-def C_a_le_two : List (State 3) :=
+def C_final : List (State 3) :=
   [
     st [2, 0, 0],
     st [1, 1, 2],
@@ -62,17 +62,80 @@ def C_a_le_two : List (State 3) :=
     st [1, 5, 0]
   ]
 
-theorem closed_a_le_two : N.Closed C_a_le_two := by decide
+theorem closed_final : N.Closed C_final := by decide
+
+/-- Табличное ранжирование для converge (состояний 6). -/
+def ranked_final : List (State 3 × Nat) :=
+  [
+    (st [2, 0, 0], 5),
+    (st [1, 1, 2], 4),
+    (st [0, 3, 3], 3),
+    (st [1, 3, 1], 2),
+    (st [0, 5, 2], 1),
+    (st [1, 5, 0], 0)
+  ]
+
+theorem isRanked_final : N.ClosedRanked ranked_final := by decide
+
+theorem convergeDeadlocks_final :
+    ∀ x, x ∈ C_final → (¬ ∃ r : Fin 4, N.enabled x r) → x = st [1, 5, 0] := by decide
+
+/-- Каждое исполнение из x0 конечно (табличное ранжирование) и заканчивается в (1, 5, 0). -/
+theorem converge_final :
+    (∀ f : Nat → State 3, f 0 = x0 → (∀ i, N.Step (f i) (f (i + 1))) → False) ∧
+    (∀ x : State 3, N.Reachable x0 x → (¬ ∃ r : Fin 4, N.enabled x r) → x = st [1, 5, 0]) :=
+  ⟨fun f h0 hf =>
+     N.no_infinite_run_of_closedRanked (l := ranked_final) (h := isRanked_final)
+       (x0 := x0) (hx0 := ⟨5, by decide⟩) (f := f) (hf := hf) (h0 := h0),
+   fun x hx hd => N.deadlock_unique_of_closed C_final closed_final (by decide)
+     convergeDeadlocks_final hx hd⟩
+
+/-- Замкнутое множество: псевдоним C_final_cond = C_final (6 состояний). -/
+def C_final_cond : List (State 3) := C_final
+
+theorem closed_final_cond : N.Closed C_final_cond := closed_final
+
+/-- Табличное ранжирование вне цели (A = 1 and B = 5) (состояний 6). -/
+def ranked_final_cond : List (State 3 × Nat) :=
+  [
+    (st [2, 0, 0], 4),
+    (st [1, 1, 2], 3),
+    (st [0, 3, 3], 2),
+    (st [1, 3, 1], 1),
+    (st [0, 5, 2], 0),
+    (st [1, 5, 0], 0)
+  ]
+
+theorem isInevitableTable_final_cond :
+    ∀ x, x ∈ C_final_cond → ¬ (((N.lin (coef [1, 0, 0]) x = (N.lin (coef [0, 0, 0]) x + (1))) ∧ (N.lin (coef [0, 1, 0]) x = (N.lin (coef [0, 0, 0]) x + (5))))) → ∀ r : Fin 4, N.enabled x r →
+      (((N.lin (coef [1, 0, 0]) (N.fire x r) = (N.lin (coef [0, 0, 0]) (N.fire x r) + (1))) ∧ (N.lin (coef [0, 1, 0]) (N.fire x r) = (N.lin (coef [0, 0, 0]) (N.fire x r) + (5))))) ∨ CRN.pairRankOf ranked_final_cond (N.fire x r) < CRN.pairRankOf ranked_final_cond x := by decide
+
+theorem inevitableDeadlocks_final_cond :
+    ∀ x, x ∈ C_final_cond → (¬ ∃ r : Fin 4, N.enabled x r) → ((N.lin (coef [1, 0, 0]) x = (N.lin (coef [0, 0, 0]) x + (1))) ∧ (N.lin (coef [0, 1, 0]) x = (N.lin (coef [0, 0, 0]) x + (5)))) := by decide
+
+/-- Каждое бесконечное исполнение посещает условие (A = 1 and B = 5), и все тупики ему удовлетворяют. -/
+theorem inevitable_final_cond :
+    (∀ f : Nat → State 3, f 0 = x0 → (∀ i, N.Step (f i) (f (i + 1))) →
+      ∃ i, ((N.lin (coef [1, 0, 0]) (f i) = (N.lin (coef [0, 0, 0]) (f i) + (1))) ∧ (N.lin (coef [0, 1, 0]) (f i) = (N.lin (coef [0, 0, 0]) (f i) + (5))))) ∧
+    (∀ x : State 3, N.Reachable x0 x → (¬ ∃ r : Fin 4, N.enabled x r) →
+      ((N.lin (coef [1, 0, 0]) x = (N.lin (coef [0, 0, 0]) x + (1))) ∧ (N.lin (coef [0, 1, 0]) x = (N.lin (coef [0, 0, 0]) x + (5))))) :=
+  N.inevitable_of_tableOutside (fun x => ((N.lin (coef [1, 0, 0]) x = (N.lin (coef [0, 0, 0]) x + (1))) ∧ (N.lin (coef [0, 1, 0]) x = (N.lin (coef [0, 0, 0]) x + (5))))) C_final_cond closed_final_cond (by decide)
+    ranked_final_cond inevitableDeadlocks_final_cond isInevitableTable_final_cond
+
+/-- Замкнутое множество: псевдоним C_a_le_two = C_final (6 состояний). -/
+def C_a_le_two : List (State 3) := C_final
+
+theorem closed_a_le_two : N.Closed C_a_le_two := closed_final
 
 theorem always_a_le_two (x : State 3) (hx : N.Reachable x0 x) :
     (N.lin (coef [1, 0, 0]) x ≤ (N.lin (coef [0, 0, 0]) x + (2))) :=
   N.safe_of_closed C_a_le_two closed_a_le_two (by decide)
     (fun y => (N.lin (coef [1, 0, 0]) y ≤ (N.lin (coef [0, 0, 0]) y + (2)))) (by decide) hx
 
-/-- Замкнутое множество: псевдоним C_c_le_three = C_a_le_two (6 состояний). -/
-def C_c_le_three : List (State 3) := C_a_le_two
+/-- Замкнутое множество: псевдоним C_c_le_three = C_final (6 состояний). -/
+def C_c_le_three : List (State 3) := C_final
 
-theorem closed_c_le_three : N.Closed C_c_le_three := closed_a_le_two
+theorem closed_c_le_three : N.Closed C_c_le_three := closed_final
 
 theorem always_c_le_three (x : State 3) (hx : N.Reachable x0 x) :
     (N.lin (coef [0, 0, 1]) x ≤ (N.lin (coef [0, 0, 0]) x + (3))) :=
@@ -87,10 +150,10 @@ theorem trace_b_large_ok : N.runTrace x0 trace_b_large = some (st [0, 5, 2]) := 
 theorem reachable_if_b_large : ∃ x : State 3, N.Reachable x0 x ∧ (N.lin (coef [0, 1, 0]) x ≥ (N.lin (coef [0, 0, 0]) x + (5))) :=
   ⟨st [0, 5, 2], N.runTrace_sound trace_b_large trace_b_large_ok, by decide⟩
 
-/-- Замкнутое множество: псевдоним C_a_never_three = C_a_le_two (6 состояний). -/
-def C_a_never_three : List (State 3) := C_a_le_two
+/-- Замкнутое множество: псевдоним C_a_never_three = C_final (6 состояний). -/
+def C_a_never_three : List (State 3) := C_final
 
-theorem closed_a_never_three : N.Closed C_a_never_three := closed_a_le_two
+theorem closed_a_never_three : N.Closed C_a_never_three := closed_final
 
 theorem unreachable_if_a_never_three :
     ¬ ∃ x : State 3, N.Reachable x0 x ∧ (N.lin (coef [1, 0, 0]) x ≥ (N.lin (coef [0, 0, 0]) x + (3))) := by
@@ -98,10 +161,10 @@ theorem unreachable_if_a_never_three :
   exact (N.safe_of_closed C_a_never_three closed_a_never_three (by decide)
     (fun y => ¬ (N.lin (coef [1, 0, 0]) y ≥ (N.lin (coef [0, 0, 0]) y + (3)))) (by decide) hx) hf
 
-/-- Замкнутое множество: псевдоним C_states = C_a_le_two (6 состояний). -/
-def C_states : List (State 3) := C_a_le_two
+/-- Замкнутое множество: псевдоним C_states = C_final (6 состояний). -/
+def C_states : List (State 3) := C_final
 
-theorem closed_states : N.Closed C_states := closed_a_le_two
+theorem closed_states : N.Closed C_states := closed_final
 
 theorem explore_states (x : State 3) (hx : N.Reachable x0 x) :
     x ∈ C_states :=

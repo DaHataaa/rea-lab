@@ -629,14 +629,18 @@ class _Parser:
                     "converge записывается как '<ранжирование> -> <состояние-цель>'",
                 )
             rank_s, target_s = payload.split("->")
-            weights = self.parse_linear(rank_s, lineno, "ранжировании converge")
-            if any(w < 0 for w in weights):
-                raise self.err(lineno, "веса ранжирования должны быть неотрицательными")
+            if rank_s.strip().lower() == "auto":
+                weights = None
+            else:
+                weights = self.parse_linear(rank_s, lineno, "ранжировании converge")
+                if any(w < 0 for w in weights):
+                    raise self.err(lineno, "веса ранжирования должны быть неотрицательными")
+            wtuple = tuple(weights) if weights is not None else None
             t = target_s.strip()
             if re.fullmatch(r"\(?\s*\d+(?:\s*,\s*\d+)*\s*\)?", t):
-                data = {"weights": tuple(weights), "target": tuple(self.parse_state(t, lineno, "check converge"))}
+                data = {"weights": wtuple, "target": tuple(self.parse_state(t, lineno, "check converge"))}
             else:
-                data = {"weights": tuple(weights), "formula": self.parse_formula(t, lineno, "цели converge")}
+                data = {"weights": wtuple, "formula": self.parse_formula(t, lineno, "цели converge")}
         elif kind == "inevitable":
             assert payload is not None
             if payload.count("->") != 1:
@@ -645,11 +649,14 @@ class _Parser:
                     "inevitable записывается как '<ранжирование вне цели> -> <формула-цель>'",
                 )
             rank_s, formula_s = payload.split("->")
-            weights = self.parse_linear(rank_s, lineno, "ранжировании inevitable")
-            if any(w < 0 for w in weights):
-                raise self.err(lineno, "веса ранжирования должны быть неотрицательными")
+            if rank_s.strip().lower() == "auto":
+                weights = None
+            else:
+                weights = self.parse_linear(rank_s, lineno, "ранжировании inevitable")
+                if any(w < 0 for w in weights):
+                    raise self.err(lineno, "веса ранжирования должны быть неотрицательными")
             formula = self.parse_formula(formula_s, lineno, "цели inevitable")
-            data = {"weights": tuple(weights), "formula": formula}
+            data = {"weights": tuple(weights) if weights is not None else None, "formula": formula}
         elif kind == "leads-to":
             assert payload is not None
             if payload.count("->") != 1:

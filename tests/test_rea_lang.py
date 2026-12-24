@@ -579,6 +579,23 @@ class EmitTests(unittest.TestCase):
             emit_lean(cyc)
         self.assertIn("цикл", ctx.exception.message)
 
+    def test_auto_table_converge_and_inevitable(self) -> None:
+        net = parse_file(str(ROOT / "examples" / "acyclic.rea"))
+        em = emit_lean(net)
+        self.assertIn("theorem converge_final", em.code)
+        self.assertIn("theorem isRanked_final", em.code)
+        self.assertIn("theorem inevitable_final_cond", em.code)
+        self.assertIn("inevitable_of_tableOutside", em.code)
+        self.assertIn("no_infinite_run_of_closedRanked", em.code)
+        # `auto` on a cyclic network without a deadlock target must be rejected
+        bad = parse_text(
+            "network Cyc\nspecies A, B\ninit A = 1, B = 0\n"
+            "reaction r1: A -> B\nreaction r2: B -> A\n"
+            "check converge auto: auto -> 1, 0\n"
+        )
+        with self.assertRaises(ReaError):
+            emit_lean(bad)
+
     def test_cycle(self) -> None:
         net = parse_file(str(ROOT / "examples" / "switch.rea"))
         em = emit_lean(net)

@@ -392,10 +392,103 @@ def _emit_unreachable_if(net: Network, claim: Claim, cap: int) -> Certificate:
     )
 
 
+def _emit_inevitable_auto(net: Network, claim: Claim, cap: int) -> Certificate:
+    formula = claim.payload["formula"]
+    txt = format_formula(net, formula)
+    res = bfs(net, cap=cap)
+    if not res.exhausted:
+        raise ReaError(
+            f"множество достижимых состояний превысило предел {cap}; "
+            f"для check inevitable нужен полный перебор",
+            line=claim.line,
+            path=net.source_path,
+        )
+    states = res.states
+    for x in deadlocks(net, states):
+        if not eval_formula(formula, x):
+            raise ReaError(
+                f"достижимый тупик {net.format_state(x)} не удовлетворяет условию inevitable {txt}",
+                line=claim.line,
+                path=net.source_path,
+            )
+    nonp = [not eval_formula(formula, s) for s in states]
+    idx = {s: i for i, s in enumerate(states)}
+    nst = len(states)
+    succ: list[set[int]] = [set() for _ in range(nst)]
+    pred: list[set[int]] = [set() for _ in range(nst)]
+    for i, x in enumerate(states):
+        if not nonp[i]:
+            continue
+        for r in enabled_reactions(net, x):
+            y = fire(net, r, x)
+            j = idx[y]
+            if nonp[j] and j not in succ[i]:
+                succ[i].add(j)
+                pred[j].add(i)
+    outdeg = [len(succ[i]) for i in range(nst)]
+    queue = [i for i in range(nst) if nonp[i] and outdeg[i] == 0]
+    ranks = [0] * nst
+    processed = 0
+    while queue:
+        u = queue.pop()
+        processed += 1
+        for p in pred[u]:
+            if ranks[p] < ranks[u] + 1:
+                ranks[p] = ranks[u] + 1
+            outdeg[p] -= 1
+            if outdeg[p] == 0:
+                queue.append(p)
+    if processed != sum(nonp):
+        raise ReaError(
+            f"check inevitable auto: вне цели {txt} есть достижимый цикл; "
+            f"табличное ранжирование вне цели не существует",
+            line=claim.line,
+            path=net.source_path,
+        )
+    rows = ",\n".join(f"    ({_st(s)}, {r})" for s, r in zip(states, ranks))
+    ranked_def = "[\n" + rows + "\n  ]" if rows else "[]"
+    rname = f"ranked_{claim.name}"
+    cname = f"C_{claim.name}"
+    fml_x = _formula_lean(net, formula, "x")
+    fml_fire = _formula_lean(net, formula, "(N.fire x r)")
+    fml_f = _formula_lean(net, formula, "(f i)")
+    lines = _emit_closed_set(net, claim.name, states)
+    lines += [
+        f"/-- Табличное ранжирование вне цели {txt} (состояний {len(states)}). -/",
+        f"def {rname} : List (State {net.n} × Nat) :=",
+        "  " + ranked_def,
+        "",
+        f"theorem isInevitableTable_{claim.name} :",
+        f"    ∀ x, x ∈ {cname} → ¬ ({fml_x}) → ∀ r : Fin {net.m}, N.enabled x r →",
+        f"      ({fml_fire}) ∨ CRN.pairRankOf {rname} (N.fire x r) < CRN.pairRankOf {rname} x := by decide",
+        "",
+        f"theorem inevitableDeadlocks_{claim.name} :",
+        f"    ∀ x, x ∈ {cname} → (¬ ∃ r : Fin {net.m}, N.enabled x r) → {fml_x} := by decide",
+        "",
+        f"/-- Каждое бесконечное исполнение посещает условие {txt}, и все тупики ему удовлетворяют. -/",
+        f"theorem inevitable_{claim.name} :",
+        f"    (∀ f : Nat → State {net.n}, f 0 = x0 → (∀ i, N.Step (f i) (f (i + 1))) →",
+        f"      ∃ i, {fml_f}) ∧",
+        f"    (∀ x : State {net.n}, N.Reachable x0 x → (¬ ∃ r : Fin {net.m}, N.enabled x r) →",
+        f"      {fml_x}) :=",
+        f"  N.inevitable_of_tableOutside (fun x => {fml_x}) {cname} closed_{claim.name} (by decide)",
+        f"    {rname} inevitableDeadlocks_{claim.name} isInevitableTable_{claim.name}",
+    ]
+    return Certificate(
+        claim,
+        f"inevitable_{claim.name}",
+        f"каждое бесконечное исполнение посещает условие {txt}, и все достижимые тупики "
+        f"ему удовлетворяют (табличное ранжирование вне цели, {len(states)} состояний)",
+        "\n".join(lines),
+    )
+
+
 def _emit_inevitable(net: Network, claim: Claim, cap: int) -> Certificate:
     w = claim.payload["weights"]
     formula = claim.payload["formula"]
     txt = format_formula(net, formula)
+    if w is None:
+        return _emit_inevitable_auto(net, claim, cap)
     res = bfs(net, cap=cap)
     if not res.exhausted:
         raise ReaError(
@@ -1055,8 +1148,97 @@ def _emit_unique_deadlock(net: Network, claim: Claim, cap: int) -> Certificate:
     )
 
 
+def _emit_converge_auto(net: Network, claim: Claim, cap: int) -> Certificate:
+    res = bfs(net, cap=cap)
+    if not res.exhausted:
+        raise ReaError(
+            f"множество достижимых состояний превысило предел {cap}; "
+            f"для check converge нужен полный перебор",
+            line=claim.line,
+            path=net.source_path,
+        )
+    states = res.states
+    cname = f"C_{claim.name}"
+    dls = deadlocks(net, states)
+    target = None
+    formula = None
+    if "target" in claim.payload:
+        target = claim.payload["target"]
+        if dls != [target]:
+            got = "; ".join(net.format_state(x) for x in dls[:4]) if dls else "тупиков нет"
+            raise ReaError(
+                f"converge ожидает единственный достижимый тупик {net.format_state(target)}, "
+                f"а найдено: {got}",
+                line=claim.line,
+                path=net.source_path,
+            )
+        goal_txt = net.format_state(target, named=False)
+        goal_x = f"x = {_st(target)}"
+    else:
+        formula = claim.payload["formula"]
+        goal_txt = format_formula(net, formula)
+        for x in dls:
+            if not eval_formula(formula, x):
+                raise ReaError(
+                    f"достижимый тупик {net.format_state(x)} не удовлетворяет условию цели {goal_txt}",
+                    line=claim.line,
+                    path=net.source_path,
+                )
+        goal_x = _formula_lean(net, formula, "x")
+    ranks = acyclic_ranks(net, states)
+    if ranks is None:
+        raise ReaError(
+            "check converge auto: граф достижимых состояний не ацикличен, "
+            "а линейное ранжирование не задано; укажите веса вручную",
+            line=claim.line,
+            path=net.source_path,
+        )
+    rows = ",\n".join(f"    ({_st(s)}, {r})" for s, r in zip(states, ranks))
+    ranked_def = "[\n" + rows + "\n  ]" if rows else "[]"
+    rname = f"ranked_{claim.name}"
+    r0 = ranks[0]
+    lines = _emit_closed_set(net, claim.name, states)
+    lines += [
+        f"/-- Табличное ранжирование для converge (состояний {len(states)}). -/",
+        f"def {rname} : List (State {net.n} × Nat) :=",
+        "  " + ranked_def,
+        "",
+        f"theorem isRanked_{claim.name} : N.ClosedRanked {rname} := by decide",
+        "",
+        f"theorem convergeDeadlocks_{claim.name} :",
+        f"    ∀ x, x ∈ {cname} → (¬ ∃ r : Fin {net.m}, N.enabled x r) → {goal_x} := by decide",
+        "",
+        f"/-- Каждое исполнение из x0 конечно (табличное ранжирование) и заканчивается в {goal_txt}. -/",
+        f"theorem converge_{claim.name} :",
+        f"    (∀ f : Nat → State {net.n}, f 0 = x0 → (∀ i, N.Step (f i) (f (i + 1))) → False) ∧",
+        f"    (∀ x : State {net.n}, N.Reachable x0 x → (¬ ∃ r : Fin {net.m}, N.enabled x r) → {goal_x}) :=",
+        "  ⟨fun f h0 hf =>",
+        f"     N.no_infinite_run_of_closedRanked (l := {rname}) (h := isRanked_{claim.name})",
+        f"       (x0 := x0) (hx0 := ⟨{r0}, by decide⟩) (f := f) (hf := hf) (h0 := h0),",
+    ]
+    if target is not None:
+        lines += [
+            f"   fun x hx hd => N.deadlock_unique_of_closed {cname} closed_{claim.name} (by decide)",
+            f"     convergeDeadlocks_{claim.name} hx hd⟩",
+        ]
+    else:
+        lines += [
+            f"   fun x hx hd => convergeDeadlocks_{claim.name} x",
+            f"     (N.mem_of_reachable_of_closed {cname} closed_{claim.name} (by decide) hx) hd⟩",
+        ]
+    return Certificate(
+        claim,
+        f"converge_{claim.name}",
+        f"каждое исполнение из x0 конечно (табличное ранжирование) и заканчивается в {goal_txt} "
+        f"(замкнутое множество из {len(states)} состояний)",
+        "\n".join(lines),
+    )
+
+
 def _emit_converge(net: Network, claim: Claim, cap: int) -> Certificate:
     w = claim.payload["weights"]
+    if w is None:
+        return _emit_converge_auto(net, claim, cap)
     pot = _st(w)
     res = bfs(net, cap=cap)
     if not res.exhausted:
