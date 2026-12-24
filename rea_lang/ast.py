@@ -182,10 +182,10 @@ def claim_summary(net: Network, claim: Claim) -> str:
         p = claim.payload
         rk = net.format_linear(p["weights"]) if p["weights"] is not None else "auto"
         return f"inevitable {claim.name}: {rk} -> {format_formula(net, p['formula'])}"
-    if k == "fair":
+    if k in ("fair", "strong-fair"):
         p = claim.payload
         rk = p["reaction"] if p["reaction"] is not None else "auto"
-        return f"fair {claim.name}: {rk} -> {format_formula(net, p['formula'])}"
+        return f"{k} {claim.name}: {rk} -> {format_formula(net, p['formula'])}"
     if k in ("can-fire", "dead-reaction"):
         return f"{k} {claim.name}: {claim.payload['reaction']}"
     if k == "leads-to":
@@ -199,5 +199,11 @@ def claim_summary(net: Network, claim: Claim) -> str:
         return (
             f"until {claim.name}: {format_formula(net, p['stay'])} "
             f"until {format_formula(net, p['reach'])}"
+        )
+    if k == "release":
+        p = claim.payload
+        return (
+            f"release {claim.name}: {format_formula(net, p['trigger'])} "
+            f"release {format_formula(net, p['hold'])}"
         )
     return f"{k} {claim.name}"

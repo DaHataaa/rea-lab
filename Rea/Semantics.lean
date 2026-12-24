@@ -1057,6 +1057,153 @@ theorem fair_inevitable_of_tableOutside
   · intro x hx hd
     exact hterm x (N.mem_of_reachable_of_closed C hC hx0 hx) hd
 
+/-- **Universal LTL Release (`P R Q`).**
+
+`C` is the finite set of states reachable before the first `P` (or at the
+first `P`), i.e. it contains `x0` and is closed under firing from non-`P`
+states.  If every state of `C` satisfies `Q`, then on every infinite execution
+`Q` holds as long as `P` has not occurred yet, including at the first state
+where `P` occurs.  Once `P` has occurred, no condition on later states is
+imposed. -/
+theorem release_of_preSet (P Q : State n → Prop)
+    (C : List (State n))
+    (hC : ∀ x, x ∈ C → ¬ P x → ∀ s : Fin m, N.enabled x s → N.fire x s ∈ C)
+    {x0 : State n} (hx0 : x0 ∈ C)
+    (hQ : ∀ x, x ∈ C → Q x) :
+    ∀ f : Nat → State n, f 0 = x0 → (∀ i, N.Step (f i) (f (i + 1))) →
+      ∀ j, (∀ i, i < j → ¬ P (f i)) → Q (f j) := by
+  intro f h0 hf j hj
+  have hmem : ∀ i, i ≤ j → f i ∈ C := by
+    intro i hij
+    induction i with
+    | zero => rw [h0]; exact hx0
+    | succ i ih =>
+        have hle : i ≤ j := Nat.le_of_succ_le hij
+        have hlt : i < j := Nat.lt_of_succ_le hij
+        obtain ⟨r, hen, hfire⟩ := hf i
+        have hnext := hC (f i) (ih hle) (hj i hlt) r hen
+        rw [hfire]
+        exact hnext
+  exact hQ (f j) (hmem j (Nat.le_refl j))
+
+/-- **Strongly fair inevitability with two table ranks outside `P`.**
+
+No continuous enabling is required.  `l` is the main rank: firing `r`
+reaches `P` or strictly decreases `l`, and other reactions do not increase
+`l`.  `avoid` ranks the states outside `P` where `r` is disabled: any step
+that remains both outside `P` and with `r` disabled strictly decreases
+`avoid`.  Then every **strongly fair** labelled execution visits `P`.
+
+Proof idea: if an execution stays outside `P` forever, then either `r` is
+enabled infinitely often (strong fairness gives infinitely many `r` firings,
+hence infinitely many strict drops of `l`), or eventually `r` is disabled
+forever (then `avoid` strictly decreases at every step).  Both contradict
+well-foundedness of `Nat`. -/
+theorem strongfair_inevitable_of_tableOutside
+    (P : State n → Prop) [DecidablePred P]
+    (C : List (State n)) (hC : N.Closed C) {x0 : State n} (hx0 : x0 ∈ C)
+    (l : List (State n × Nat)) (r : Fin m)
+    (avoid : List (State n × Nat))
+    (hterm : ∀ x, x ∈ C → (¬ ∃ s : Fin m, N.enabled x s) → P x)
+    (hr : ∀ x, x ∈ C → ¬ P x → N.enabled x r →
+      P (N.fire x r) ∨ pairRankOf l (N.fire x r) < pairRankOf l x)
+    (hother : ∀ x, x ∈ C → ¬ P x → ∀ s : Fin m, N.enabled x s → s ≠ r →
+      P (N.fire x s) ∨ pairRankOf l (N.fire x s) ≤ pairRankOf l x)
+    (hdis : ∀ x, x ∈ C → ¬ P x → ¬ N.enabled x r → ∀ s : Fin m, N.enabled x s →
+      P (N.fire x s) ∨ N.enabled (N.fire x s) r ∨
+        pairRankOf avoid (N.fire x s) < pairRankOf avoid x) :
+    (∀ f : Nat → State n, ∀ rho : Nat → Fin m, f 0 = x0 → N.Exec f rho →
+      N.StrongFair f rho → ∃ i, P (f i)) ∧
+    (∀ x : State n, N.Reachable x0 x → (¬ ∃ s : Fin m, N.enabled x s) → P x) := by
+  constructor
+  · intro f rho h0 hexec hfair
+    apply Classical.byContradiction
+    intro hnoExists
+    have hno : ∀ i, ¬ P (f i) := fun i hi => hnoExists ⟨i, hi⟩
+    have hstep : ∀ i, N.Step (f i) (f (i + 1)) := N.step_of_exec f rho hexec
+    have hreach : ∀ i, N.Reachable x0 (f i) := by
+      intro i
+      induction i with
+      | zero => rw [h0]; exact Reachable.refl
+      | succ i ih => exact Reachable.tail ih (hstep i)
+    have hmem : ∀ i, f i ∈ C := fun i =>
+      N.mem_of_reachable_of_closed C hC hx0 (hreach i)
+    by_cases hinf : ∀ k, ∃ i, k ≤ i ∧ N.enabled (f i) r
+    · have hfires : ∀ k, ∃ i, k ≤ i ∧ rho i = r := fun k => hfair r hinf k
+      have hnoninc : ∀ i, pairRankOf l (f (i + 1)) ≤ pairRankOf l (f i) := by
+        intro i
+        have hi := hexec i
+        by_cases hrfire : rho i = r
+        · have henr : N.enabled (f i) r := by
+            have h := hi.1
+            rw [hrfire] at h
+            exact h
+          have hhr := hr (f i) (hmem i) (hno i) henr
+          have hfireEq : f (i + 1) = N.fire (f i) r := by
+            rw [hi.2, hrfire]
+          have hp : ¬ P (N.fire (f i) r) := by
+            intro hP
+            exact hno (i + 1) (by rw [hfireEq]; exact hP)
+          have hlt := hhr.resolve_left hp
+          rw [hfireEq]
+          exact Nat.le_of_lt hlt
+        · have hho := hother (f i) (hmem i) (hno i) (rho i) hi.1 hrfire
+          have hp : ¬ P (N.fire (f i) (rho i)) := by
+            intro hP
+            exact hno (i + 1) (by rw [hi.2]; exact hP)
+          have hle := hho.resolve_left hp
+          rw [hi.2]
+          exact hle
+      have hdrops : ∀ k, ∃ i, k ≤ i ∧
+          pairRankOf l (f (i + 1)) < pairRankOf l (f i) := by
+        intro k
+        obtain ⟨i, hik, hrho⟩ := hfires k
+        refine ⟨i, hik, ?_⟩
+        have henr : N.enabled (f i) r := by
+          have h := (hexec i).1
+          rw [hrho] at h
+          exact h
+        have hhr := hr (f i) (hmem i) (hno i) henr
+        have hfireEq : f (i + 1) = N.fire (f i) r := by
+          rw [(hexec i).2, hrho]
+        have hp : ¬ P (N.fire (f i) r) := by
+          intro hP
+          exact hno (i + 1) (by rw [hfireEq]; exact hP)
+        have hlt := hhr.resolve_left hp
+        rw [hfireEq]
+        exact hlt
+      exact no_infinite_strict_drops (fun i => pairRankOf l (f i)) hnoninc hdrops
+    · have hfin : ∃ k, ∀ i, k ≤ i → ¬ N.enabled (f i) r := by
+        have h1 : ∃ k, ¬ ∃ i, k ≤ i ∧ N.enabled (f i) r :=
+          Classical.not_forall.mp hinf
+        obtain ⟨k, hk⟩ := h1
+        refine ⟨k, fun i hik hen => hk ⟨i, hik, hen⟩⟩
+      obtain ⟨k, hk⟩ := hfin
+      have hdec : ∀ i, pairRankOf avoid (f (k + i + 1)) <
+          pairRankOf avoid (f (k + i)) := by
+        intro i
+        have hi := hexec (k + i)
+        have hxiNot : ¬ N.enabled (f (k + i)) r := hk (k + i) (by omega)
+        have hdisj := hdis (f (k + i)) (hmem (k + i)) (hno (k + i)) hxiNot (rho (k + i)) hi.1
+        have hnextP : ¬ P (f (k + i + 1)) := hno (k + i + 1)
+        have hnextNot : ¬ N.enabled (f (k + i + 1)) r := hk (k + i + 1) (by omega)
+        have hnot1 : ¬ P (N.fire (f (k + i)) (rho (k + i))) := by
+          intro hP
+          exact hnextP (by rw [hi.2]; exact hP)
+        have hnot2 : ¬ N.enabled (N.fire (f (k + i)) (rho (k + i))) r := by
+          intro hen
+          exact hnextNot (by rw [hi.2]; exact hen)
+        have hthird : pairRankOf avoid (N.fire (f (k + i)) (rho (k + i))) <
+            pairRankOf avoid (f (k + i)) :=
+          (hdisj.resolve_left hnot1).resolve_left hnot2
+        rw [hi.2]
+        exact hthird
+      exact no_infinite_strict_drops (fun i => pairRankOf avoid (f (k + i)))
+        (fun i => Nat.le_of_lt (hdec i))
+        (fun j => ⟨j, Nat.le_refl j, hdec j⟩)
+  · intro x hx hd
+    exact hterm x (N.mem_of_reachable_of_closed C hC hx0 hx) hd
+
 end CRN
 
 end Rea

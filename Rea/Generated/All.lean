@@ -36,7 +36,9 @@ import Rea.Generated.NandAll_s2
 import Rea.Generated.NandAll_s3
 import Rea.Generated.NandAll_s4
 import Rea.Generated.NandGate
+import Rea.Generated.ReleaseDemo
 import Rea.Generated.Siphon
+import Rea.Generated.StrongFairExit
 import Rea.Generated.Switch
 import Rea.Generated.SynthThreshold
 import Rea.Generated.Threshold

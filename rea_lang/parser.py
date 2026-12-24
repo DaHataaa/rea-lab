@@ -41,6 +41,7 @@ CLAIM_KINDS = (
     "converge",
     "inevitable",
     "fair",
+    "strong-fair",
     "acyclic",
     "cycle",
     "exact",
@@ -49,6 +50,7 @@ CLAIM_KINDS = (
     "dead-reaction",
     "leads-to",
     "until",
+    "release",
     "bound",
     "always",
     "ef",
@@ -646,10 +648,12 @@ class _Parser:
             "converge",
             "inevitable",
             "fair",
+            "strong-fair",
             "can-fire",
             "dead-reaction",
             "leads-to",
             "until",
+            "release",
             "bound",
             "always",
             "ef",
@@ -724,12 +728,12 @@ class _Parser:
                     raise self.err(lineno, "веса ранжирования должны быть неотрицательными")
             formula = self.parse_formula(formula_s, lineno, "цели inevitable")
             data = {"weights": tuple(weights) if weights is not None else None, "formula": formula}
-        elif kind == "fair":
+        elif kind in ("fair", "strong-fair"):
             assert payload is not None
             if payload.count("->") != 1:
                 raise self.err(
                     lineno,
-                    "fair записывается как '<реакция или auto> -> <формула-цель>'",
+                    f"{kind} записывается как '<реакция или auto> -> <формула-цель>'",
                 )
             reaction_s, formula_s = payload.split("->")
             reaction_s = reaction_s.strip()
@@ -739,10 +743,10 @@ class _Parser:
                 if not _IDENT_FULL.match(reaction_s):
                     raise self.err(
                         lineno,
-                        f"для check fair укажите имя реакции или auto, получено '{reaction_s}'",
+                        f"для check {kind} укажите имя реакции или auto, получено '{reaction_s}'",
                     )
                 reaction = reaction_s
-            formula = self.parse_formula(formula_s, lineno, "цели fair")
+            formula = self.parse_formula(formula_s, lineno, f"цели {kind}")
             data = {"reaction": reaction, "formula": formula}
         elif kind == "until":
             assert payload is not None
@@ -752,6 +756,17 @@ class _Parser:
             p_formula = self.parse_formula(parts[0], lineno, "левой части until")
             q_formula = self.parse_formula(parts[1], lineno, "правой части until")
             data = {"stay": p_formula, "reach": q_formula}
+        elif kind == "release":
+            assert payload is not None
+            parts = re.split(r"\s+release\s+", payload, maxsplit=1)
+            if len(parts) != 2 or not parts[0].strip() or not parts[1].strip():
+                raise self.err(
+                    lineno,
+                    "release записывается как '<формула P> release <формула Q>'",
+                )
+            trigger = self.parse_formula(parts[0], lineno, "левой части release")
+            hold = self.parse_formula(parts[1], lineno, "правой части release")
+            data = {"trigger": trigger, "hold": hold}
         elif kind == "leads-to":
             assert payload is not None
             if payload.count("->") != 1:

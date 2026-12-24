@@ -1,0 +1,16 @@
+# LTL Release: P R Q — Q выполняется до первого P включительно
+# (а если P не наступает, то Q выполняется всегда).
+# Здесь A -> B -> C.  Условие A + B = 1 верно в A и в первом B,
+# но ложно в C; после наступления B = 1 оно уже не обязано сохраняться.
+
+network ReleaseDemo
+
+species A, B, C
+init A = 1, B = 0, C = 0
+
+reaction toB: A -> B
+reaction toC: B -> C
+
+check release hold_until_b: B = 1 release A + B = 1
+check reachable-if c_reached: C = 1
+check explore states

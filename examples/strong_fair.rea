@@ -1,0 +1,22 @@
+# Сильная справедливость (strong fairness).
+# A <-> B — цикл, причём exit: B -> C включена только в B, но при любом
+# бесконечном блуждании по A <-> B состояние B (а значит, и exit) возникает
+# бесконечно часто.  Поэтому сильная справедливость гарантирует срабатывание
+# exit и достижимость C = 1, хотя слабая справедливость здесь не помогает:
+# exit не включена в A.
+
+network StrongFairExit
+
+species A, B, C
+init A = 1, B = 0, C = 0
+
+reaction toB: A -> B
+reaction back: B -> A
+reaction exit: B -> C
+
+check cycle endless
+check strong-fair sf_exit: exit -> C = 1
+check strong-fair sf_auto: auto -> C = 1
+check ef reach_c: C = 1
+check reachable-if c_possible: C = 1
+check explore states

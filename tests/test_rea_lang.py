@@ -718,6 +718,27 @@ class EmitTests(unittest.TestCase):
             emit_lean(bad)
         self.assertIn("недостижимо", ctx.exception.message)
 
+    def test_release(self) -> None:
+        rel = parse_file(str(ROOT / "examples" / "release.rea"))
+        em = emit_lean(rel)
+        self.assertIn("theorem release_hold_until_b", em.code)
+        self.assertIn("theorem releaseClosed_hold_until_b", em.code)
+        self.assertIn("theorem releaseHold_hold_until_b", em.code)
+        bad = parse_text(
+            "network R\nspecies A, B\ninit A = 1, B = 0\n"
+            "reaction r: A -> B\ncheck release nope: B = 1 release A = 1\n"
+        )
+        with self.assertRaises(ReaError) as ctx:
+            emit_lean(bad)
+        self.assertIn("release нарушено", ctx.exception.message)
+        # Trigger never occurs: Q must hold on every reachable state.
+        forever = parse_text(
+            "network R\nspecies A, B\ninit A = 1, B = 0\n"
+            "reaction r: A -> B\ncheck release ok: A = 2 release A + B = 1\n"
+        )
+        em2 = emit_lean(forever)
+        self.assertIn("theorem release_ok", em2.code)
+
     def test_eg(self) -> None:
         sw = parse_file(str(ROOT / "examples" / "switch.rea"))
         em = emit_lean(sw)
@@ -789,6 +810,34 @@ class EmitTests(unittest.TestCase):
         with self.assertRaises(ReaError) as ctx:
             emit_lean(bad)
         self.assertIn("не включена", ctx.exception.message)
+
+    def test_strong_fair(self) -> None:
+        sf = parse_file(str(ROOT / "examples" / "strong_fair.rea"))
+        em = emit_lean(sf)
+        self.assertIn("theorem strong_fair_sf_exit", em.code)
+        self.assertIn("theorem strongFairAvoid_sf_exit", em.code)
+        self.assertIn("theorem strongFairOther_sf_exit", em.code)
+        self.assertIn("theorem strong_fair_sf_auto", em.code)
+        self.assertIn("N.StrongFair", em.code)
+        # Weak fairness cannot use exit here: it is disabled in state A.
+        weak = parse_text(
+            "network SF\nspecies A, B, C\ninit A = 1, B = 0, C = 0\n"
+            "reaction toB: A -> B\nreaction back: B -> A\n"
+            "reaction exit: B -> C\n"
+            "check fair no: exit -> C = 1\n"
+        )
+        with self.assertRaises(ReaError) as ctx:
+            emit_lean(weak)
+        self.assertIn("не включена", ctx.exception.message)
+        # Neither reaction can justify a loop outside C=1 under fairness.
+        bad = parse_text(
+            "network L\nspecies A, B, C\ninit A = 1, B = 0, C = 0\n"
+            "reaction toB: A -> B\nreaction back: B -> A\n"
+            "check strong-fair no: auto -> C = 1\n"
+        )
+        with self.assertRaises(ReaError) as ctx2:
+            emit_lean(bad)
+        self.assertIn("strong-fair", ctx2.exception.message)
 
     def test_cycle(self) -> None:
         net = parse_file(str(ROOT / "examples" / "switch.rea"))
