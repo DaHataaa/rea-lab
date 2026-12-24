@@ -870,9 +870,9 @@ JupyterLab удобен для ноутбуков, но не является ID
 - **Time Lab / State Space** — панели-заготовки с метриками и списком ставок.
 
 Подробности запуска, установленного окружения и локального GNU/LLVM workaround —
-в [`studio/README.md`](studio/README.md). Первый упакованный релиз:
-[Rea Studio v0.6.0](https://github.com/DaHataaa/rea-lab/releases/tag/v0.6.0)
-(MSI, NSIS setup, portable zip).
+в [`studio/README.md`](studio/README.md). Актуальный упакованный релиз:
+[Rea Studio v0.7.0](https://github.com/DaHataaa/rea-lab/releases/tag/v0.7.0)
+(MSI, NSIS setup, portable zip + встроенный центр обновлений).
 
 ---
 

@@ -133,16 +133,20 @@ cargo run -p rea-lsp          # LSP-сервер (stdio)
 - `cargo test --workspace` покрывает engine, bridge, LSP, updater и Tauri-команды
   (включая `verify_model("examples/switch.rea")` и `run_simulation_preview`).
 
-## Релиз 0.6.0
+## Релиз 0.7.0
 
-Первый упакованный релиз опубликован на GitHub:
-**https://github.com/DaHataaa/rea-lab/releases/tag/v0.6.0**
+Актуальный упакованный релиз опубликован на GitHub:
+**https://github.com/DaHataaa/rea-lab/releases/tag/v0.7.0**
 
 Артефакты Windows x64:
 
-- `ReaStudio_0.6.0_x64_en-US.msi` — MSI-установщик (2.46 MiB);
-- `ReaStudio_0.6.0_x64-setup.exe` — NSIS-установщик (1.80 MiB);
-- `ReaStudio_0.6.0_windows_x64_portable.zip` — portable `ReaStudio.exe` + README.
+- `ReaStudio_0.7.0_x64_en-US.msi` — MSI-установщик (2.48 MiB);
+- `ReaStudio_0.7.0_x64-setup.exe` — NSIS-установщик (1.82 MiB, рекомендуется для обновления из приложения);
+- `ReaStudio_0.7.0_windows_x64_portable.zip` — portable `ReaStudio.exe` + README.
+
+В приложении работает **Центр обновлений**: автопроверка GitHub Releases при
+запуске, badge `Update vX.Y.Z`, скачивание установщика в `Downloads` и запуск
+установщика из Studio без ручного скачивания с GitHub.
 
 ## Следующие шаги
 
