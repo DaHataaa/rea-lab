@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rea-lab"
+version = "0.1.0"
+description = "Rea: certified chemical reaction networks and Petri nets with Lean 4 proofs"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+
+[project.scripts]
+rea = "rea_lang.cli:main"
+
+[tool.setuptools]
+packages = ["rea_lang"]

@@ -1,0 +1,20 @@
+# Приблизительное большинство (Bennett et al., 2015): X + Y -> 2 B,
+# B + X -> 2 X, B + Y -> 2 Y.  Пять молекул, сначала X большинством 3:2.
+# Обе консенсусные конфигурации ДОСТИЖИМЫ разными трассами: это
+# стохастический протокол, а не детерминированное вычисление.
+
+network ApproxMajority
+
+species X, Y, B
+init X = 3, Y = 2, B = 0
+
+reaction annihilate: X + Y -> 2 B
+reaction amplifyX: B + X -> 2 X
+reaction amplifyY: B + Y -> 2 Y
+
+check invariant population: X + Y + B = 5
+check bound population_bound: X + Y + B
+check always at_most_five: X + Y <= 5
+check explore states
+check reachable x_wins: 5, 0, 0
+check reachable y_wins: 0, 5, 0

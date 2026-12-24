@@ -1,0 +1,18 @@
+# Стресс-тест: approximate majority на 20 молекулах.
+# Множество достижимых состояний состоит из 231 состояния (все тройки
+# неотрицательных чисел с суммой 20).  Проверка замкнутого списка через
+# `decide` в ядре занимает около 28 секунд на обычном ПК.
+# Запуск (не входит в обязательную сборку примеров):
+#   python -m rea_lang build benchmarks/majority20.rea
+
+network Majority20
+
+species X, Y, B
+init X = 12, Y = 8, B = 0
+
+reaction annihilate: X + Y -> 2 B
+reaction amplifyX: B + X -> 2 X
+reaction amplifyY: B + Y -> 2 Y
+
+check invariant population: X + Y + B = 20
+check explore states

@@ -1,0 +1,23 @@
+# Lean build artifacts
+.lake/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+dist/
+build/
+.venv/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Native build intermediates (native/rea_core.dll is intentionally tracked)
+native/*.o
+native/*.obj
+native/*.exp
+native/*.lib

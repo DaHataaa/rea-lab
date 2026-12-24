@@ -1,0 +1,323 @@
+"""Command line interface of the Rea workbench."""
+
+from __future__ import annotations
+
+import argparse
+import glob
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+from . import __version__
+from .analysis import (
+    acyclic_ranks,
+    bfs,
+    deadlocks,
+    discover_rankings,
+    discover_siphons,
+    find_cycle,
+    nullspace_invariants,
+    simulate,
+)
+from .ast import Network
+from .errors import ReaError
+from .lean_emit import emit_lean
+from .parser import parse_file
+
+ROOT = Path(__file__).resolve().parent.parent
+GENERATED = ROOT / "Rea" / "Generated"
+
+
+def _utf8_stdio() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[attr-defined]
+        except Exception:
+            pass
+
+
+def _elan_homes() -> list[Path]:
+    homes = []
+    env_home = os.environ.get("ELAN_HOME")
+    if env_home:
+        homes.append(Path(env_home))
+    homes.append(Path.home() / ".elan")
+    return homes
+
+
+def _find_lake() -> str | None:
+    exe = shutil.which("lake")
+    if exe:
+        return exe
+    for home in _elan_homes():
+        for cand in (home / "bin" / "lake.exe", home / "bin" / "lake"):
+            if cand.exists():
+                return str(cand)
+    return None
+
+
+def _run_lake_capture(args: list[str]) -> tuple[int, str]:
+    lake = _find_lake()
+    if lake is None:
+        return 127, (
+            "Lean/lake не найден. Установите elan: https://github.com/leanprover/elan "
+            "и выполните `lake build` в папке rea-lab."
+        )
+    env = os.environ.copy()
+    lake_dir = Path(lake).parent
+    env["PATH"] = str(lake_dir) + os.pathsep + env.get("PATH", "")
+    if not env.get("ELAN_HOME") and (lake_dir.parent / "toolchains").exists():
+        env["ELAN_HOME"] = str(lake_dir.parent)
+    proc = subprocess.run(
+        [lake, *args],
+        cwd=str(ROOT),
+        env=env,
+        text=True,
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    out = (proc.stdout or "") + (proc.stderr or "")
+    return proc.returncode, out
+
+
+def _verify_lean(mods: list[str]) -> int:
+    """Build Lean modules one by one to bound memory use, then the root target.
+
+    A single `lake build` over 30+ generated modules starts one Lean process per
+    module in parallel, which can exhaust RAM on an ordinary PC.  Sequential
+    per-module builds give the same kernel-checked result without the spike.
+    """
+    total = len(mods)
+    print(f"\nПроверка в ядре Lean (lake build, модулей {total}, последовательно)...")
+    rc, out = _run_lake_capture(["build", "Rea.Semantics"])
+    if rc != 0:
+        if out.strip():
+            print(out.rstrip())
+        return rc
+    for i, m in enumerate(mods, start=1):
+        rc, out = _run_lake_capture(["build", f"Rea.Generated.{m}"])
+        if rc != 0:
+            print(f"\nLean НЕ принял Rea.Generated.{m}:")
+            if out.strip():
+                print(out.rstrip())
+            return rc
+        print(f"  [{i}/{total}] Rea.Generated.{m}: ok")
+    rc, out = _run_lake_capture(["build"])
+    if rc != 0:
+        if out.strip():
+            print(out.rstrip())
+        return rc
+    if out.strip():
+        print(out.rstrip())
+    return 0
+
+
+# ------------------------------------------------------------------ discover
+def cmd_discover(net: Network, cap: int) -> int:
+    print(f"Сеть {net.name}: видов {net.n}, реакций {net.m}")
+    print(f"Начальное состояние: {net.format_state(tuple(net.init))}")
+    print("Реакции:")
+    for rxn in net.reactions:
+        print("  " + rxn.pretty(net.species))
+    print()
+
+    res = bfs(net, cap=cap)
+    if res.exhausted:
+        print(f"Достижимые состояния: {len(res.states)} (перебор полный)")
+    else:
+        print(f"Достижимые состояния: > {cap} (перебор остановлен по пределу)")
+    if res.exhausted:
+        dls = deadlocks(net, res.states)
+        if dls:
+            print("Тупики:")
+            for x in dls[:8]:
+                print("  " + net.format_state(x))
+            if len(dls) > 8:
+                print(f"  ... ещё {len(dls) - 8}")
+        else:
+            print("Тупиков нет")
+        ranks = acyclic_ranks(net, res.states)
+        if ranks is not None:
+            print(f"Граф переходов ацикличен (табличное ранжирование, макс. ранг {max(ranks)}): check acyclic")
+        else:
+            _, cyc_states, _, _ = find_cycle(net, cap=cap)
+            if cyc_states:
+                print(f"Есть достижимый цикл длины {len(cyc_states)}: check cycle")
+            else:
+                print("В графе переходов есть цикл (в пределах предела не найден): check cycle")
+    print()
+
+    invs = nullspace_invariants(net)
+    if invs:
+        print("P-инварианты (целочисленный базис; готовые строки для DSL):")
+        for y in invs:
+            c = sum(a * b for a, b in zip(y, net.init))
+            print(f"  check invariant: {net.format_linear(y, c)}")
+    else:
+        print("P-инвариантов нет (столбцы стехиометрии линейно независимы)")
+    print()
+
+    ranks = discover_rankings(net)
+    if ranks:
+        print("Кандидаты в линейные ранжирования (потенциал убывает на 1):")
+        for w in ranks:
+            print(f"  check ranking: {net.format_linear(w)}")
+    else:
+        print("Линейное ранжирование с весами 0..2 не найдено")
+    print()
+
+    siphons = discover_siphons(net, marked=False)
+    if siphons:
+        print("Минимальные сифоны, пустые в начале (не могут появиться):")
+        for m in siphons:
+            names = ", ".join(net.species[i] for i, b in enumerate(m) if b)
+            print(f"  check siphon: {names}    # {{{names}}}")
+    else:
+        print("Минимальных пустых сифонов нет")
+    print()
+
+    traps = discover_siphons(net, marked=True)
+    if traps:
+        print("Минимальные ловушки, отмеченные в начале (всегда содержат молекулу):")
+        for m in traps:
+            names = ", ".join(net.species[i] for i, b in enumerate(m) if b)
+            print(f"  check trap: {names}    # {{{names}}}")
+    return 0
+
+
+# ----------------------------------------------------------------------- sim
+def cmd_sim(net: Network, steps: int, seed: int | None) -> int:
+    trace = simulate(net, steps=steps, seed=seed)
+    r0, x0 = trace[0]
+    print(f"0: {net.format_state(x0)}")
+    for i, (r, x) in enumerate(trace[1:], start=1):
+        assert r is not None
+        rxn = net.reactions[r]
+        print(f"{i}: {rxn.pretty(net.species)}  =>  {net.format_state(x)}")
+    if len(trace) == 1:
+        print("Сеть уже в начальном состоянии не имеет включённых реакций.")
+    elif len(trace) - 1 < steps:
+        print(f"Тупик: за {len(trace) - 1} шагов(а) включённых реакций не осталось.")
+    return 0
+
+
+# --------------------------------------------------------------------- build
+def cmd_build(files: list[str], cap: int, verify: bool) -> int:
+    expanded: list[str] = []
+    seen_paths: set[str] = set()
+    for pat in files:
+        matches = sorted(glob.glob(pat)) if any(ch in pat for ch in "*?[") else [pat]
+        for m in matches or [pat]:
+            if m not in seen_paths:
+                seen_paths.add(m)
+                expanded.append(m)
+    files = expanded
+
+    emitted = []
+    errors = 0
+    seen_names: dict[str, str] = {}
+    for path in files:
+        try:
+            net = parse_file(path)
+            if net.name in seen_names:
+                raise ReaError(
+                    f"имя сети '{net.name}' уже использовано в {seen_names[net.name]}; "
+                    f"имена сетей должны быть уникальны (они задают имена Lean-модулей)"
+                )
+            seen_names[net.name] = path
+            emitted.append(emit_lean(net, cap=cap))
+        except ReaError as e:
+            print(f"ОШИБКА: {e}", file=sys.stderr)
+            errors += 1
+    if errors:
+        print(f"\nОшибок: {errors}. Lean-файлы не записаны.", file=sys.stderr)
+        return 1
+
+    GENERATED.mkdir(parents=True, exist_ok=True)
+    for em in emitted:
+        target = ROOT / em.filename
+        target.write_text(em.code, encoding="utf-8", newline="\n")
+        print(f"[{em.network.name}] {em.filename}: утверждений {len(em.certificates)}")
+        for cert in em.certificates:
+            print(f"  {cert.theorem}: {cert.description}")
+    all_lean = GENERATED / "All.lean"
+    # `All.lean` imports every generated module present in the directory, so
+    # building a single file never drops the other already-generated proofs
+    # from `lake build`.
+    mods = sorted(p.stem for p in GENERATED.glob("*.lean") if p.name != "All.lean")
+    imports = "\n".join(f"import Rea.Generated.{m}" for m in mods)
+    all_lean.write_text(
+        "-- Generated by `python -m rea_lang build`. Do not edit by hand.\n" + imports + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+
+    total = sum(len(em.certificates) for em in emitted)
+    print(f"\nЗаписано файлов: {len(emitted)}, утверждений: {total}")
+    if not verify:
+        return 0
+
+    rc = _verify_lean(mods)
+    if rc != 0:
+        print("\nLean НЕ принял доказательства (см. сообщения выше).", file=sys.stderr)
+        return rc
+    print(
+        f"\nГотово: Lean принял доказательства "
+        f"(в этой сборке: сетей {len(emitted)}, утверждений {total}; всего модулей в Rea.Generated: {len(mods)})."
+    )
+    return 0
+
+
+# ---------------------------------------------------------------------- main
+def build_arg_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(
+        prog="rea",
+        description="Rea: язык химических реакционных сетей с доказательствами в Lean 4",
+    )
+    p.add_argument("--version", action="version", version=f"rea {__version__}")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    d = sub.add_parser("discover", help="найти кандидаты: инварианты, сифоны, ранжирования, тупики")
+    d.add_argument("file")
+    d.add_argument("--cap", type=int, default=20000)
+
+    s = sub.add_parser("sim", help="стохастически промоделировать сеть (Gillespie)")
+    s.add_argument("file")
+    s.add_argument("--steps", type=int, default=15)
+    s.add_argument("--seed", type=int, default=None)
+
+    b = sub.add_parser("build", help="сгенерировать Lean-доказательства и проверить их через lake build")
+    b.add_argument("files", nargs="+", help="файлы .rea или шаблоны вроде examples/*.rea")
+    b.add_argument("--cap", type=int, default=20000)
+    b.add_argument("--no-verify", action="store_true", help="только сгенерировать .lean, не запускать lake")
+
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    _utf8_stdio()
+    parser = build_arg_parser()
+    args = parser.parse_args(argv)
+    if getattr(args, "cap", 1) < 1:
+        print("ОШИБКА: --cap должен быть >= 1", file=sys.stderr)
+        return 2
+    try:
+        if args.cmd == "discover":
+            net = parse_file(args.file)
+            return cmd_discover(net, args.cap)
+        if args.cmd == "sim":
+            net = parse_file(args.file)
+            return cmd_sim(net, args.steps, args.seed)
+        if args.cmd == "build":
+            return cmd_build(args.files, args.cap, not args.no_verify)
+    except ReaError as e:
+        print(f"ОШИБКА: {e}", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        print("Прервано.", file=sys.stderr)
+        return 130
+    parser.print_help()
+    return 2

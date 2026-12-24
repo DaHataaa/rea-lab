@@ -1,0 +1,731 @@
+"""Line-oriented parser for the Rea DSL.
+
+The language is intentionally tiny and readable:
+
+    network Autocat
+    species A, B, C
+    init A = 2, B = 0, C = 0
+    reaction r1: 2 A -> A + B
+    reaction r2: B -> C
+    check invariant total: A + B + C = 2
+    check reachable product: 0, 0, 2
+    check unreachable stuck: 0, 1, 1
+
+Every statement occupies one line; `#` starts a comment.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+from .ast import Claim, Network, Reaction
+from .errors import ReaError
+
+IDENT = r"[A-Za-z_][A-Za-z0-9_]*"
+_IDENT_FULL = re.compile(rf"^{IDENT}$")
+_IDENT_START = re.compile(IDENT)
+_NETWORK_RE = re.compile(rf"^network\s+({IDENT})$")
+_SPECIES_RE = re.compile(r"^species\s+(.+)$")
+_INIT_RE = re.compile(r"^init\s+(.+)$")
+_INIT_ITEM_RE = re.compile(rf"^({IDENT})\s*=\s*(\d+)$")
+_REACTION_RE = re.compile(rf"^reaction\s+(?:(?P<name>{IDENT})\s*:\s*)?(?P<rest>.*)$")
+_SIDE_TERM_RE = re.compile(rf"^(?:(\d+)\s*\*?\s*)?({IDENT})$")
+_CHECK_RE = re.compile(r"^check\s+([a-z][a-z-]*)(.*)$")
+
+CLAIM_KINDS = (
+    "invariant",
+    "siphon",
+    "trap",
+    "ranking",
+    "converge",
+    "inevitable",
+    "acyclic",
+    "cycle",
+    "exact",
+    "reversible",
+    "can-fire",
+    "dead-reaction",
+    "leads-to",
+    "bound",
+    "always",
+    "reachable-if",
+    "unreachable-if",
+    "reachable",
+    "unreachable",
+    "deadlock-free",
+    "unique-deadlock",
+    "explore",
+)
+
+_RESERVED_SPECIES = {"and", "or", "not", "true", "false", "unless"}
+_FORMULA_TOKEN_RE = re.compile(
+    r"\s*(?:(<=|>=|!=|=>|[()<>=])|([A-Za-z_][A-Za-z0-9_]*)|(\d+)|([+\-*]))"
+)
+_FORMULA_KEYWORDS = {"and", "or", "not", "true", "false"}
+_FORMULA_CMP_OPS = {"<=", ">=", "<", ">", "=", "!="}
+
+
+class _Parser:
+    def __init__(self, text: str, path: str | None = None):
+        self.lines = text.splitlines()
+        self.path = path
+
+        self.net_name: str | None = None
+        self.species: list[str] = []
+        self.species_index: dict[str, int] = {}
+        self.init: list[int] | None = None
+        self.init_assigned: set[str] = set()
+        self.seen_species = False
+
+        self.reactions: list[Reaction] = []
+        self.reaction_names: set[str] = set()
+
+        self.claims: list[Claim] = []
+        self.claim_names: set[str] = set()
+        self.auto_counter: int = 0
+
+    # ------------------------------------------------------------------ utils
+    def err(self, lineno: int, message: str) -> ReaError:
+        return ReaError(message, line=lineno, path=self.path)
+
+    def species_id(self, name: str, lineno: int) -> int:
+        if name not in self.species_index:
+            raise self.err(
+                lineno,
+                f"вид '{name}' не объявлен (объявлены: {', '.join(self.species)})",
+            )
+        return self.species_index[name]
+
+    def unique_claim_name(self, kind: str, explicit: str | None, lineno: int) -> str:
+        if explicit is not None:
+            if explicit in self.claim_names:
+                raise self.err(lineno, f"имя утверждения '{explicit}' уже используется")
+            self.claim_names.add(explicit)
+            return explicit
+        while True:
+            self.auto_counter += 1
+            candidate = f"c{self.auto_counter}"
+            if candidate not in self.claim_names:
+                self.claim_names.add(candidate)
+                return candidate
+
+    # -------------------------------------------------------------- fragments
+    def parse_side(self, text: str, lineno: int) -> list[int]:
+        text = text.strip()
+        coeffs = [0] * len(self.species)
+        if text in ("", "0"):
+            return coeffs
+        for part in text.split("+"):
+            part = part.strip()
+            if not part:
+                raise self.err(lineno, "пустое слагаемое в реакции (лишний '+')")
+            m = _SIDE_TERM_RE.match(part)
+            if not m:
+                raise self.err(
+                    lineno,
+                    f"не понимаю слагаемое '{part}'; ожидается вида '2 A' или 'A'",
+                )
+            coef = int(m.group(1)) if m.group(1) is not None else 1
+            idx = self.species_id(m.group(2), lineno)
+            coeffs[idx] += coef
+        return coeffs
+
+    def parse_linear(self, text: str, lineno: int, what: str) -> list[int]:
+        s = re.sub(r"\s+", "", text)
+        if not s:
+            raise self.err(lineno, f"пустое линейное выражение в {what}")
+        weights = [0] * len(self.species)
+        i = 0
+        n = len(s)
+        first = True
+        while i < n:
+            sign = 1
+            if s[i] in "+-":
+                sign = -1 if s[i] == "-" else 1
+                i += 1
+            elif not first:
+                raise self.err(lineno, f"в выражении {what} пропущен '+' или '-' перед позицией {i + 1}")
+            j = i
+            while j < n and s[j].isdigit():
+                j += 1
+            num = int(s[i:j]) if j > i else 1
+            i = j
+            if i < n and s[i] == "*":
+                i += 1
+            m = _IDENT_START.match(s, i)
+            if not m:
+                raise self.err(
+                    lineno,
+                    f"в выражении {what} ожидается имя вида (например, A или 2 A), осталось '{s[i:]}'",
+                )
+            name = m.group(0)
+            i = m.end()
+            idx = self.species_id(name, lineno)
+            weights[idx] += sign * num
+            first = False
+        if all(w == 0 for w in weights):
+            raise self.err(lineno, f"нулевое линейное выражение в {what}")
+        return weights
+
+    def parse_affine(self, text: str, lineno: int, what: str) -> tuple[list[int], int]:
+        """Signed linear expression with an optional constant term."""
+        s = re.sub(r"\s+", "", text)
+        if not s:
+            raise self.err(lineno, f"пустое выражение в {what}")
+        weights = [0] * len(self.species)
+        const = 0
+        i = 0
+        n = len(s)
+        first = True
+        while i < n:
+            sign = 1
+            if s[i] in "+-":
+                sign = -1 if s[i] == "-" else 1
+                i += 1
+            elif not first:
+                raise self.err(lineno, f"в выражении {what} пропущен '+' или '-' перед позицией {i + 1}")
+            j = i
+            while j < n and s[j].isdigit():
+                j += 1
+            if j > i:
+                num = int(s[i:j])
+                i = j
+                if i < n and s[i] == "*":
+                    i += 1
+                m = _IDENT_START.match(s, i)
+                if m:
+                    idx = self.species_id(m.group(0), lineno)
+                    i = m.end()
+                    weights[idx] += sign * num
+                else:
+                    const += sign * num
+            else:
+                m = _IDENT_START.match(s, i)
+                if not m:
+                    raise self.err(
+                        lineno,
+                        f"в выражении {what} ожидается вид или число, осталось '{s[i:]}'",
+                    )
+                idx = self.species_id(m.group(0), lineno)
+                i = m.end()
+                weights[idx] += sign
+            first = False
+        return weights, const
+
+    def _tokenize_formula(self, text: str, lineno: int, what: str):
+        s = text.strip()
+        if not s:
+            raise self.err(lineno, f"пустая формула в {what}")
+        tokens = []
+        i = 0
+        while i < len(s):
+            m = _FORMULA_TOKEN_RE.match(s, i)
+            if not m or m.end() == i:
+                raise self.err(lineno, f"не понимаю символ '{s[i]}' в формуле {what} (позиция {i + 1})")
+            i = m.end()
+            if m.group(1) is not None:
+                tokens.append(("op", m.group(1)))
+            elif m.group(2) is not None:
+                tokens.append(("id", m.group(2)))
+            elif m.group(3) is not None:
+                tokens.append(("num", int(m.group(3))))
+            else:
+                tokens.append(("sym", m.group(4)))
+        return tokens
+
+    def parse_formula(self, text: str, lineno: int, what: str):
+        """Boolean combination of linear comparisons.
+
+        Grammar (lowest to highest precedence):
+            formula := or ("=>" formula)?
+            or      := and ("or" and)*
+            and     := not ("and" not)*
+            not     := "not" not | "(" formula ")" | "true" | "false" | atom
+            atom    := affine (<=|>=|<|>|=|!=) affine
+        Affine expressions allow +, -, integer coefficients and constants.
+        """
+        tokens = self._tokenize_formula(text, lineno, what)
+        pos = 0
+
+        def peek():
+            return tokens[pos] if pos < len(tokens) else None
+
+        def take():
+            nonlocal pos
+            tok = tokens[pos]
+            pos += 1
+            return tok
+
+        def at_op(op: str) -> bool:
+            tok = peek()
+            return tok is not None and tok[0] == "op" and tok[1] == op
+
+        def at_kw(word: str) -> bool:
+            tok = peek()
+            return tok is not None and tok[0] == "id" and tok[1] == word
+
+        def at_sym(sym: str) -> bool:
+            tok = peek()
+            return tok is not None and tok[0] == "sym" and tok[1] == sym
+
+        def parse_affine_tokens():
+            weights = [0] * len(self.species)
+            const = 0
+            parsed = False
+            while True:
+                if at_sym("+") or at_sym("-"):
+                    sign = -1 if peek()[1] == "-" else 1
+                    take()
+                elif parsed:
+                    break
+                else:
+                    sign = 1
+                tok = peek()
+                if tok is None:
+                    raise self.err(lineno, f"в формуле {what} ожидается вид или число")
+                if tok[0] == "num":
+                    take()
+                    num = tok[1]
+                    if at_sym("*"):
+                        take()
+                    nxt = peek()
+                    if nxt is not None and nxt[0] == "id" and nxt[1] not in _FORMULA_KEYWORDS:
+                        take()
+                        idx = self.species_id(nxt[1], lineno)
+                        weights[idx] += sign * num
+                    else:
+                        const += sign * num
+                elif tok[0] == "id" and tok[1] not in _FORMULA_KEYWORDS:
+                    take()
+                    idx = self.species_id(tok[1], lineno)
+                    weights[idx] += sign
+                else:
+                    raise self.err(
+                        lineno, f"в формуле {what} ожидается вид или число, получено '{tok[1]}'"
+                    )
+                parsed = True
+                if not (at_sym("+") or at_sym("-")):
+                    break
+            return (tuple(weights), const)
+
+        def parse_atom():
+            left = parse_affine_tokens()
+            tok = peek()
+            if tok is None or tok[0] != "op" or tok[1] not in _FORMULA_CMP_OPS:
+                got = "конец формулы" if tok is None else f"'{tok[1]}'"
+                raise self.err(
+                    lineno,
+                    f"в формуле {what} ожидается сравнение (<=, >=, <, >, =, !=), получено {got}",
+                )
+            op = take()[1]
+            right = parse_affine_tokens()
+            return ("cmp", op, left, right)
+
+        def parse_not():
+            if at_kw("not"):
+                take()
+                return ("not", parse_not())
+            if at_op("("):
+                take()
+                node = parse_implies()
+                if not at_op(")"):
+                    raise self.err(lineno, f"в формуле {what} не хватает закрывающей ')'")
+                take()
+                return node
+            if at_kw("true"):
+                take()
+                return ("const", True)
+            if at_kw("false"):
+                take()
+                return ("const", False)
+            return parse_atom()
+
+        def parse_and():
+            node = parse_not()
+            while at_kw("and"):
+                take()
+                node = ("and", node, parse_not())
+            return node
+
+        def parse_or():
+            node = parse_and()
+            while at_kw("or"):
+                take()
+                node = ("or", node, parse_and())
+            return node
+
+        def parse_implies():
+            node = parse_or()
+            if at_op("=>"):
+                take()
+                node = ("imp", node, parse_implies())
+            return node
+
+        result = parse_implies()
+        if pos != len(tokens):
+            tok = tokens[pos]
+            raise self.err(lineno, f"лишний фрагмент '{tok[1]}' в формуле {what}")
+        return result
+
+    def parse_mask(self, text: str, lineno: int, what: str) -> list[bool]:
+        mask = [False] * len(self.species)
+        items = [p.strip() for p in text.split(",")]
+        if not items or any(not p for p in items):
+            raise self.err(lineno, f"пустой список видов в {what}")
+        seen: set[str] = set()
+        for name in items:
+            if not _IDENT_FULL.match(name):
+                raise self.err(lineno, f"некорректное имя вида '{name}' в {what}")
+            if name in seen:
+                raise self.err(lineno, f"вид '{name}' указан в {what} дважды")
+            seen.add(name)
+            mask[self.species_id(name, lineno)] = True
+        return mask
+
+    def parse_limits(self, text: str, lineno: int, what: str) -> list[int]:
+        """Parse `unless` items: `C` (C < 1), `C >= k` (C < k) or `C > k` (C < k+1)."""
+        limits = [0] * len(self.species)
+        items = [p.strip() for p in text.split(",")]
+        if not items or any(not p for p in items):
+            raise self.err(lineno, f"пустой список ингибиторов в {what}")
+        seen: set[str] = set()
+        for item in items:
+            m = re.fullmatch(rf"({IDENT})(?:\s*(>=|>)\s*(\d+))?", item)
+            if not m:
+                raise self.err(
+                    lineno,
+                    f"не понимаю условие '{item}' в unless; ожидается 'C', 'C >= k' или 'C > k'",
+                )
+            name, op, num_s = m.group(1), m.group(2), m.group(3)
+            if name in seen:
+                raise self.err(lineno, f"вид '{name}' указан в {what} дважды")
+            seen.add(name)
+            idx = self.species_id(name, lineno)
+            if op is None:
+                limits[idx] = 1
+            else:
+                k = int(num_s)
+                if op == ">":
+                    limits[idx] = k + 1
+                else:
+                    if k < 1:
+                        raise self.err(
+                            lineno,
+                            f"порог в 'unless {name} >= 0' делает реакцию никогда не включённой; "
+                            f"укажите порог >= 1",
+                        )
+                    limits[idx] = k
+        return limits
+
+    def parse_state(self, text: str, lineno: int, what: str) -> list[int]:
+        t = text.strip()
+        if t.startswith("(") and t.endswith(")"):
+            t = t[1:-1]
+        parts = [p.strip() for p in t.split(",")] if t else []
+        if len(parts) != len(self.species):
+            raise self.err(
+                lineno,
+                f"состояние в {what} должно содержать {len(self.species)} чисел "
+                f"(по одному на вид в порядке {', '.join(self.species)}), получено {len(parts)}",
+            )
+        out: list[int] = []
+        for p in parts:
+            if not re.fullmatch(r"\d+", p):
+                raise self.err(lineno, f"неотрицательное целое ожидалось в {what}, получено '{p}'")
+            out.append(int(p))
+        return out
+
+    # -------------------------------------------------------------- statements
+    def statement_network(self, content: str, lineno: int) -> None:
+        if self.net_name is not None:
+            raise self.err(lineno, "network уже объявлена ранее")
+        if self.species or self.reactions or self.claims or self.seen_species:
+            raise self.err(lineno, "network должна быть первой строкой файла")
+        m = _NETWORK_RE.match(content)
+        if not m:
+            raise self.err(lineno, "ожидается 'network Имя' (имя латиницей, например network Autocat)")
+        self.net_name = m.group(1)
+
+    def statement_species(self, content: str, lineno: int) -> None:
+        if self.seen_species:
+            raise self.err(lineno, "species можно объявить только один раз")
+        m = _SPECIES_RE.match(content)
+        if not m:
+            raise self.err(lineno, "ожидается 'species A, B, C'")
+        names = [p.strip() for p in m.group(1).split(",")]
+        if not names or any(not n for n in names):
+            raise self.err(lineno, "пустой или некорректный список видов")
+        for name in names:
+            if not _IDENT_FULL.match(name):
+                raise self.err(lineno, f"некорректное имя вида '{name}' (латиница, цифры, '_')")
+            if name in _RESERVED_SPECIES:
+                raise self.err(lineno, f"имя вида '{name}' зарезервировано языком")
+            if name in self.species_index:
+                raise self.err(lineno, f"вид '{name}' объявлен дважды")
+            self.species_index[name] = len(self.species)
+            self.species.append(name)
+        self.init = [0] * len(self.species)
+        self.seen_species = True
+
+    def statement_init(self, content: str, lineno: int) -> None:
+        m = _INIT_RE.match(content)
+        if not m:
+            raise self.err(lineno, "ожидается 'init A = 2, B = 0'")
+        assert self.init is not None
+        for part in m.group(1).split(","):
+            part = part.strip()
+            im = _INIT_ITEM_RE.match(part)
+            if not im:
+                raise self.err(lineno, f"не понимаю присваивание '{part}'; ожидается 'A = 2'")
+            name, value = im.group(1), int(im.group(2))
+            if name in self.init_assigned:
+                raise self.err(lineno, f"начальное значение вида '{name}' уже задано")
+            self.init_assigned.add(name)
+            self.init[self.species_id(name, lineno)] = value
+
+    def statement_reaction(self, content: str, lineno: int) -> None:
+        m = _REACTION_RE.match(content)
+        if not m:
+            raise self.err(lineno, "ожидается 'reaction [имя:] 2 A + B -> C'")
+        rest = m.group("rest")
+        limits = [0] * len(self.species)
+        parts = re.split(r"\bunless\b", rest)
+        if len(parts) > 2:
+            raise self.err(lineno, "'unless' можно указать в реакции только один раз")
+        core = parts[0]
+        if len(parts) == 2:
+            unless_part = parts[1].strip()
+            if not unless_part:
+                raise self.err(
+                    lineno,
+                    "после 'unless' нужен список условий, например 'unless C' или 'unless C >= 2'",
+                )
+            limits = self.parse_limits(unless_part, lineno, "unless")
+        if core.count("->") != 1:
+            raise self.err(lineno, "в реакции должен быть ровно один '->'")
+        lhs, rhs = core.split("->")
+        react = self.parse_side(lhs, lineno)
+        prod = self.parse_side(rhs, lineno)
+        if all(c == 0 for c in react) and all(c == 0 for c in prod):
+            raise self.err(lineno, "реакция 0 -> 0 ничего не делает; уберите её")
+        if m.group("name") is not None:
+            name = m.group("name")
+            if name in self.reaction_names:
+                raise self.err(lineno, f"имя реакции '{name}' уже используется")
+        else:
+            k = len(self.reactions) + 1
+            while f"r{k}" in self.reaction_names:
+                k += 1
+            name = f"r{k}"
+        self.reaction_names.add(name)
+        self.reactions.append(Reaction(name, tuple(react), tuple(prod), lineno, limits=tuple(limits)))
+
+    def statement_check(self, content: str, lineno: int) -> None:
+        m = _CHECK_RE.match(content)
+        if not m:
+            raise self.err(lineno, "ожидается 'check <вид> [имя]: ...'")
+        kind = m.group(1)
+        tail = m.group(2)
+        if kind not in CLAIM_KINDS:
+            raise self.err(
+                lineno,
+                f"неизвестный вид проверки '{kind}'; допустимы: {', '.join(CLAIM_KINDS)}",
+            )
+
+        if ":" in tail:
+            head, payload = tail.split(":", 1)
+            head = head.strip()
+            payload = payload.strip()
+            if payload == "":
+                raise self.err(lineno, f"пустое содержимое после ':' в check {kind}")
+        else:
+            head = tail.strip()
+            payload = None
+        if head == "":
+            explicit = None
+        elif _IDENT_FULL.match(head):
+            explicit = head
+        else:
+            raise self.err(lineno, f"некорректное имя утверждения '{head}'")
+
+        name = self.unique_claim_name(kind, explicit, lineno)
+
+        needs_payload = kind in {
+            "invariant",
+            "siphon",
+            "trap",
+            "ranking",
+            "converge",
+            "inevitable",
+            "can-fire",
+            "dead-reaction",
+            "leads-to",
+            "bound",
+            "always",
+            "reachable-if",
+            "unreachable-if",
+            "reachable",
+            "unreachable",
+            "unique-deadlock",
+        }
+        if needs_payload and payload is None:
+            raise self.err(lineno, f"для check {kind} нужны данные после ':'")
+        if not needs_payload and payload is not None:
+            raise self.err(lineno, f"check {kind} не принимает данные после ':'")
+
+        data: Any
+        if kind == "invariant":
+            assert payload is not None
+            if payload.count("=") != 1:
+                raise self.err(lineno, "инвариант записывается как '2 A + B = const'")
+            lhs, rhs = payload.split("=")
+            weights = self.parse_linear(lhs, lineno, "инварианте")
+            rhs_s = rhs.strip()
+            if not re.fullmatch(r"[+-]?\d+", rhs_s):
+                raise self.err(lineno, f"константа инварианта должна быть целым числом, получено '{rhs_s}'")
+            data = {"weights": tuple(weights), "const": int(rhs_s)}
+        elif kind in ("siphon", "trap"):
+            assert payload is not None
+            data = {"mask": tuple(self.parse_mask(payload, lineno, f"check {kind}"))}
+        elif kind == "ranking":
+            assert payload is not None
+            if payload.strip().lower() == "auto":
+                data = {"weights": None}
+            else:
+                weights = self.parse_linear(payload, lineno, "ранжировании")
+                if any(w < 0 for w in weights):
+                    raise self.err(lineno, "веса ранжирования должны быть неотрицательными")
+                data = {"weights": tuple(weights)}
+        elif kind == "converge":
+            assert payload is not None
+            if payload.count("->") != 1:
+                raise self.err(
+                    lineno,
+                    "converge записывается как '<ранжирование> -> <состояние-цель>'",
+                )
+            rank_s, target_s = payload.split("->")
+            weights = self.parse_linear(rank_s, lineno, "ранжировании converge")
+            if any(w < 0 for w in weights):
+                raise self.err(lineno, "веса ранжирования должны быть неотрицательными")
+            t = target_s.strip()
+            if re.fullmatch(r"\(?\s*\d+(?:\s*,\s*\d+)*\s*\)?", t):
+                data = {"weights": tuple(weights), "target": tuple(self.parse_state(t, lineno, "check converge"))}
+            else:
+                data = {"weights": tuple(weights), "formula": self.parse_formula(t, lineno, "цели converge")}
+        elif kind == "inevitable":
+            assert payload is not None
+            if payload.count("->") != 1:
+                raise self.err(
+                    lineno,
+                    "inevitable записывается как '<ранжирование вне цели> -> <формула-цель>'",
+                )
+            rank_s, formula_s = payload.split("->")
+            weights = self.parse_linear(rank_s, lineno, "ранжировании inevitable")
+            if any(w < 0 for w in weights):
+                raise self.err(lineno, "веса ранжирования должны быть неотрицательными")
+            formula = self.parse_formula(formula_s, lineno, "цели inevitable")
+            data = {"weights": tuple(weights), "formula": formula}
+        elif kind == "leads-to":
+            assert payload is not None
+            if payload.count("->") != 1:
+                raise self.err(
+                    lineno,
+                    "leads-to записывается как '<формула P> -> <формула Q>'",
+                )
+            from_s, to_s = payload.split("->")
+            frm = self.parse_formula(from_s, lineno, "исходного условия leads-to")
+            to = self.parse_formula(to_s, lineno, "целевого условия leads-to")
+            data = {"from": frm, "to": to}
+        elif kind in ("can-fire", "dead-reaction"):
+            assert payload is not None
+            rname = payload.strip()
+            if not _IDENT_FULL.match(rname):
+                raise self.err(
+                    lineno,
+                    f"для check {kind} укажите имя реакции (латиница/цифры/'_'), получено '{rname}'",
+                )
+            data = {"reaction": rname}
+        elif kind == "bound":
+            assert payload is not None
+            weights = self.parse_linear(payload, lineno, "границе")
+            if any(w < 0 for w in weights):
+                raise self.err(lineno, "веса границы должны быть неотрицательными")
+            data = {"weights": tuple(weights)}
+        elif kind in ("always", "reachable-if", "unreachable-if"):
+            assert payload is not None
+            data = {"formula": self.parse_formula(payload, lineno, f"check {kind}")}
+        elif kind in ("reachable", "unreachable", "unique-deadlock"):
+            assert payload is not None
+            data = {"target": tuple(self.parse_state(payload, lineno, f"check {kind}"))}
+        else:
+            data = None
+
+        self.claims.append(Claim(kind=kind, name=name, line=lineno, payload=data))
+
+    # ------------------------------------------------------------------- main
+    def parse(self) -> Network:
+        for lineno, raw in enumerate(self.lines, start=1):
+            content = raw.split("#", 1)[0].strip()
+            if not content:
+                continue
+            if content.startswith("network"):
+                self.statement_network(content, lineno)
+                continue
+            if self.net_name is None:
+                raise self.err(lineno, "файл должен начинаться со строки 'network Имя'")
+            if content.startswith("species"):
+                self.statement_species(content, lineno)
+            elif content.startswith("init"):
+                if not self.seen_species:
+                    raise self.err(lineno, "сначала объявите виды: species A, B, ...")
+                self.statement_init(content, lineno)
+            elif content.startswith("reaction"):
+                if not self.seen_species:
+                    raise self.err(lineno, "сначала объявите виды: species A, B, ...")
+                self.statement_reaction(content, lineno)
+            elif content.startswith("check"):
+                if not self.seen_species:
+                    raise self.err(lineno, "сначала объявите виды: species A, B, ...")
+                self.statement_check(content, lineno)
+            else:
+                raise self.err(
+                    lineno,
+                    "неизвестный оператор; ожидается одно из: network, species, init, reaction, check",
+                )
+
+        if self.net_name is None:
+            raise ReaError("в файле нет строки 'network Имя'", path=self.path)
+        if not self.seen_species:
+            raise ReaError("в файле нет строки 'species ...'", path=self.path)
+        if not self.reactions:
+            raise ReaError("в сети должна быть хотя бы одна реакция 'reaction ...'", path=self.path)
+        assert self.init is not None
+
+        net = Network(
+            name=self.net_name,
+            species=list(self.species),
+            init=list(self.init),
+            reactions=list(self.reactions),
+            claims=list(self.claims),
+            source_path=self.path,
+        )
+
+        # Semantic validation needs the final initial state, so run it after parsing.
+        from .analysis import validate_network
+
+        validate_network(net)
+        return net
+
+
+def parse_text(text: str, path: str | None = None) -> Network:
+    return _Parser(text, path).parse()
+
+
+def parse_file(path: str) -> Network:
+    try:
+        with open(path, "r", encoding="utf-8-sig") as f:
+            text = f.read()
+    except OSError as e:
+        raise ReaError(f"не удалось прочитать файл: {e}", path=path) from e
+    return parse_text(text, path=path)

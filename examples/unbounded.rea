@@ -1,0 +1,17 @@
+# Бесконечное пространство состояний: A катализирует производство B.
+#   grow: A -> A + B
+# Инвариант A = 1, но B неограничен.  `always` здесь доказывается не перебором
+# (он упирается в --cap), а символьно из линейного инварианта через omega.
+
+network Unbounded
+
+species A, B
+init A = 1, B = 0
+
+reaction grow: A -> A + B
+
+check invariant a_const: A = 1
+check always a_one: A = 1
+check always a_plus_b_ge_one: A + B >= 1
+check always implication: A = 1 => B >= 0
+check reachable-if b_three: B >= 3

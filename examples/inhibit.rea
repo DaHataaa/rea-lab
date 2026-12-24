@@ -1,0 +1,28 @@
+# Ингибирование (unless): реакция go идёт только пока вид I отсутствует.
+#   go:    A -> B unless I
+#   makeI: A -> I
+# Старт: A = 2.  Возможны разные исходы: B может не появиться вовсе,
+# а может появиться; при этом B >= 2 достижимо только при I = 0.
+# Демонстрирует `unless`, булевы формулы в always и reachable-if/unreachable-if.
+
+network Inhibit
+
+species A, B, I
+init A = 2, B = 0, I = 0
+
+reaction go: A -> B unless I
+reaction makeI: A -> I
+
+check invariant total: A + B + I = 2
+check ranking progress: A
+check always bound_sum: B + I <= 2
+check always inhibitor_condition: I = 2 => A = 0 and B = 0
+check always after_b_full: B >= 2 => I = 0
+check always while_a_left: A >= 1 => B + I <= 1
+check reachable-if b_possible: B >= 1
+check reachable-if i_possible: I >= 1
+check unreachable-if impossible: B >= 2 and I >= 1
+check converge drying: A -> A = 0 and B + I = 2
+check inevitable complete: A -> B + I = 2
+check leads-to advance: A > 0 -> B + I >= 1
+check explore states

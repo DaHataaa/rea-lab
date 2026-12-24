@@ -1,0 +1,38 @@
+# Молекулярный вентиль NOT(AND(x, y)) в dual-rail кодировании.
+# Булево значение кодируется парой видов: ровно один из пары присутствует.
+#   xT, xF -- вход x;  yT, yF -- вход y;  wT, wF -- промежуточный AND;
+#   zT, zF -- выход NOT(AND(x, y)).
+#
+# Вентиль AND: xT + yT -> wT, остальные три комбинации -> wF.
+# Вентиль NOT: wT -> zF, wF -> zT.
+#
+# При x = 1, y = 1 доказываем:
+#   * zF достижим (машина реально вычисляет 0);
+#   * zT недостижим: множество {xF, yF, wF, zT} -- сифон, пустой в начале;
+#   * все исполнения завершаются (линейное ранжирование);
+#   * единственный достижимый тупик -- финальное состояние с zF = 1.
+
+network NandGate
+
+species xT, xF, yT, yF, wT, wF, zT, zF
+init xT = 1, xF = 0, yT = 1, yF = 0, wT = 0, wF = 0, zT = 0, zF = 0
+
+reaction and_tt: xT + yT -> wT
+reaction and_tf: xT + yF -> wF
+reaction and_ft: xF + yT -> wF
+reaction and_ff: xF + yF -> wF
+reaction not_t: wT -> zF
+reaction not_f: wF -> zT
+
+check invariant parity: xT + xF - yT - yF = 0
+check invariant flow: xT + xF + wT + wF + zT + zF = 1
+check ranking size: 2 xT + 2 xF + wT + wF
+check bound flow_bound: xT + xF + wT + wF + zT + zF
+check always at_most_one_out: zT + zF <= 1
+check siphon wrong: xF, yF, wF, zT
+check can-fire fire_tt: and_tt
+check dead-reaction dead_tf: and_tf
+check unreachable z_true: 0, 0, 0, 0, 0, 0, 1, 0
+check reachable z_false: 0, 0, 0, 0, 0, 0, 0, 1
+check unique-deadlock finish: 0, 0, 0, 0, 0, 0, 0, 1
+check explore states

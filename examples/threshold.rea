@@ -1,0 +1,25 @@
+# Числовой порог в ингибиторе: реакция r идёт, пока C < 2.
+#   r: A -> B + C unless C >= 2
+# Старт A = 3.  Реакция может сработать ровно два раза, после чего C = 2
+# блокирует её; получается единственный тупик (A=1, B=2, C=2).
+# Демонстрирует `unless ... >= k`, `always` с формулами, `acyclic`, `converge`.
+
+network Threshold
+
+species A, B, C
+init A = 3, B = 0, C = 0
+
+reaction r: A -> B + C unless C >= 2
+
+check ranking steps: 3 A + B + C
+check acyclic terminates
+check always c_le_two: C <= 2
+check always c_two_implies_b_two: C = 2 => B = 2
+check always a_le_three: A <= 3
+check reachable-if maximal: B = 2 and C = 2
+check can-fire fire_r: r
+check unreachable-if over: C >= 3
+check unique-deadlock finish: 1, 2, 2
+check converge final: 3 A + B + C -> 1, 2, 2
+check exact states_exact
+check explore states

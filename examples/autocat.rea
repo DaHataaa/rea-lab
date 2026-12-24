@@ -1,0 +1,20 @@
+# Автокаталитический конвертер: 2 A -> A + B, B -> C.
+# Демонстрирует инвариант, линейное ранжирование, достижимость,
+# недостижимость через инвариант и единственность тупика.
+
+network Autocat
+
+species A, B, C
+init A = 2, B = 0, C = 0
+
+reaction r1: 2 A -> A + B
+reaction r2: B -> C
+
+check invariant total: A + B + C = 2
+check bound total_bound: A + B + C
+check ranking progress: 2 A + B
+check always sum_le_two: A + B + C <= 2
+check reachable product: 1, 0, 1
+check unreachable too_much: 0, 0, 3
+check unique-deadlock finish: 1, 0, 1
+check converge termination: 2 A + B -> 1, 0, 1

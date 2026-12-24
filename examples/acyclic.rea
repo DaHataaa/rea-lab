@@ -1,0 +1,21 @@
+# Сеть с нелинейной завершаемостью: у неё НЕТ линейного ранжирования
+# (из неравенств r0 и r2 следует противоречие для любых неотрицательных весов),
+# но граф достижимых состояний ацикличен.  `check acyclic` строит явное
+# табличное ранжирование по состояниям и доказывает завершаемость.
+
+network Acyclic
+
+species A, B, C
+init A = 2, B = 0, C = 0
+
+reaction r0: 2 A -> A + B + 2 C
+reaction r1: 2 A + B + C -> A + B
+reaction r2: 2 B + 2 C -> A + 2 B
+reaction r3: A + C -> 2 B + 2 C
+
+check acyclic terminates
+check always a_le_two: A <= 2
+check always c_le_three: C <= 3
+check reachable-if b_large: B >= 5
+check unreachable-if a_never_three: A >= 3
+check explore states

@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Lean 4 toolchain via elan
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:v4.37.1
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Python unit tests (pure Python fallback core on Linux)
+        run: python -m unittest discover -s tests -v
+
+      - name: Generate and kernel-verify all Lean proofs
+        run: python -m rea_lang build "examples/*.rea" "corpus/*.rea"
+
+      - name: Axiom audit (no sorryAx)
+        run: python scripts/check_axioms.py
+
+      - name: Full integration test (rebuild + Lean)
+        env:
+          REA_LEAN_TESTS: "1"
+        run: python -m unittest tests.test_rea_lang.LeanIntegrationTest -v

@@ -1,0 +1,20 @@
+# Молекулярный переключатель: A <-> B, ровно одна молекула.
+# Нет тупиков, инвариант сохраняет суммарное число молекул.
+
+network Switch
+
+species A, B
+init A = 1, B = 0
+
+reaction toB: A -> B
+reaction toA: B -> A
+
+check invariant total: A + B = 1
+check reachable other: 0, 1
+check unreachable nowhere: 0, 0
+check deadlock-free
+check cycle endless
+check inevitable visit_b: A -> B = 1
+check leads-to from_b_to_a: B = 1 -> A = 1
+check reversible back_home
+check explore states

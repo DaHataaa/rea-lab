@@ -1,0 +1,21 @@
+# Загрязнение через сифон: A -> B, B + C -> 2 C.
+# Вид C не может появиться, если его нет в начале: {C} -- сифон.
+# Это же доказывает недостижимость любого состояния с C > 0.
+
+network Siphon
+
+species A, B, C
+init A = 2, B = 0, C = 0
+
+reaction r1: A -> B
+reaction r2: B + C -> 2 C
+
+check invariant total: A + B + C = 2
+check ranking len: auto
+check siphon contaminant: C
+check always no_contaminant: C = 0
+check reachable full: 0, 2, 0
+check can-fire fire_r1: r1
+check dead-reaction dead_r2: r2
+check unreachable contaminated: 1, 0, 1
+check unique-deadlock finish: 0, 2, 0
