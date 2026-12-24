@@ -823,6 +823,168 @@ def _emit_inevitable(net: Network, claim: Claim, cap: int) -> Certificate:
     )
 
 
+def _fair_ranks(net: Network, states, formula, ridx: int):
+    """Find a table rank for weak-fair inevitability outside `formula`.
+
+    Constraints for non-target states x:
+      * reaction `ridx` is enabled at x;
+      * firing `ridx` either reaches the target or strictly lowers rank;
+      * firing any other enabled reaction never increases rank.
+    The strict edge has weight 1, other edges weight 0; a positive cycle
+    (necessarily containing a `ridx` firing) makes the constraints impossible.
+    Returns `(ranks, None)` on success or `(None, reason)` on failure.
+    """
+    nonp = [not eval_formula(formula, s) for s in states]
+    idx = {s: i for i, s in enumerate(states)}
+    nst = len(states)
+    edges: list[tuple[int, int, int]] = []
+    for i, x in enumerate(states):
+        if not nonp[i]:
+            continue
+        en = enabled_reactions(net, x)
+        if ridx not in en:
+            return None, (
+                f"реакция {net.reactions[ridx].name} не включена в состоянии "
+                f"{net.format_state(x)} вне цели"
+            )
+        for s in en:
+            y = fire(net, s, x)
+            j = idx[y]
+            if nonp[j]:
+                edges.append((i, j, 1 if s == ridx else 0))
+    ranks = [0] * nst
+    for _ in range(max(1, nst)):
+        changed = False
+        for i, j, w in edges:
+            need = ranks[j] + w
+            if ranks[i] < need:
+                ranks[i] = need
+                changed = True
+        if not changed:
+            return ranks, None
+    return None, (
+        f"вне цели есть цикл, содержащий срабатывание реакции "
+        f"{net.reactions[ridx].name}; табличное ранжирование невозможно"
+    )
+
+
+def _emit_fair(net: Network, claim: Claim, cap: int) -> Certificate:
+    formula = claim.payload["formula"]
+    txt = format_formula(net, formula)
+    res = bfs(net, cap=cap)
+    if not res.exhausted:
+        raise ReaError(
+            f"множество достижимых состояний превысило предел {cap}; "
+            f"для check fair нужен полный перебор",
+            line=claim.line,
+            path=net.source_path,
+        )
+    states = res.states
+    for x in deadlocks(net, states):
+        if not eval_formula(formula, x):
+            raise ReaError(
+                f"достижимый тупик {net.format_state(x)} не удовлетворяет условию fair {txt}",
+                line=claim.line,
+                path=net.source_path,
+            )
+    if net.m == 0:
+        raise ReaError(
+            "check fair: в сети нет реакций — нельзя указать справедливую реакцию",
+            line=claim.line,
+            path=net.source_path,
+        )
+    explicit = claim.payload.get("index")
+    chosen_ranks = None
+    chosen_r = None
+    if explicit is None:
+        first_err = ""
+        for ridx in range(net.m):
+            ranks, err = _fair_ranks(net, states, formula, ridx)
+            if ranks is not None:
+                chosen_ranks = ranks
+                chosen_r = ridx
+                break
+            if not first_err:
+                first_err = err or ""
+        if chosen_ranks is None:
+            raise ReaError(
+                f"check fair auto: ни одна реакция не даёт сертификат "
+                f"(например: {first_err})",
+                line=claim.line,
+                path=net.source_path,
+            )
+    else:
+        ridx = explicit
+        ranks, err = _fair_ranks(net, states, formula, ridx)
+        if ranks is None:
+            raise ReaError(
+                f"check fair {net.reactions[ridx].name}: {err}",
+                line=claim.line,
+                path=net.source_path,
+            )
+        chosen_ranks = ranks
+        chosen_r = ridx
+    assert chosen_ranks is not None and chosen_r is not None
+    ranks = chosen_ranks
+    ridx = chosen_r
+    rxn = net.reactions[ridx]
+    rval = f"({ridx} : Fin {net.m})"
+    rows = ",\n".join(f"    ({_st(s)}, {r})" for s, r in zip(states, ranks))
+    ranked_def = "[\n" + rows + "\n  ]" if rows else "[]"
+    rname = f"ranked_{claim.name}"
+    cname = f"C_{claim.name}"
+    fml_x = _formula_lean(net, formula, "x")
+    fml_r = _formula_lean(net, formula, f"(N.fire x {rval})")
+    fml_s = _formula_lean(net, formula, "(N.fire x s)")
+    fml_f = _formula_lean(net, formula, "(f i)")
+    lines = _emit_closed_set(net, claim.name, states)
+    lines += [
+        f"/-- Табличное ранжирование вне цели {txt}; справедливая реакция "
+        f"{rxn.name} (состояний {len(states)}). -/",
+        f"def {rname} : List (State {net.n} × Nat) :=",
+        "  " + ranked_def,
+        "",
+        f"theorem fairEnabled_{claim.name} :",
+        f"    ∀ x, x ∈ {cname} → ¬ ({fml_x}) → N.enabled x {rval} := by decide",
+        "",
+        f"theorem fairStep_{claim.name} :",
+        f"    ∀ x, x ∈ {cname} → ¬ ({fml_x}) →",
+        f"      ({fml_r}) ∨ CRN.pairRankOf {rname} (N.fire x {rval}) < "
+        f"CRN.pairRankOf {rname} x := by decide",
+        "",
+        f"theorem fairOther_{claim.name} :",
+        f"    ∀ x, x ∈ {cname} → ¬ ({fml_x}) → ∀ s : Fin {net.m}, N.enabled x s → "
+        f"s ≠ {rval} →",
+        f"      ({fml_s}) ∨ CRN.pairRankOf {rname} (N.fire x s) ≤ "
+        f"CRN.pairRankOf {rname} x := by decide",
+        "",
+        f"theorem fairDeadlocks_{claim.name} :",
+        f"    ∀ x, x ∈ {cname} → (¬ ∃ s : Fin {net.m}, N.enabled x s) → "
+        f"({fml_x}) := by decide",
+        "",
+        f"/-- При слабой справедливости каждое исполнение достигает условия {txt}; "
+        f"все достижимые тупики ему удовлетворяют. -/",
+        f"theorem fair_{claim.name} :",
+        f"    (∀ f : Nat → State {net.n}, ∀ rho : Nat → Fin {net.m}, f 0 = x0 → "
+        f"N.Exec f rho →",
+        f"      N.WeakFair f rho → ∃ i, {fml_f}) ∧",
+        f"    (∀ x : State {net.n}, N.Reachable x0 x → "
+        f"(¬ ∃ s : Fin {net.m}, N.enabled x s) → {fml_x}) :=",
+        f"  N.fair_inevitable_of_tableOutside (fun x => {fml_x}) {cname} "
+        f"closed_{claim.name} (by decide)",
+        f"    {rname} {rval} fairDeadlocks_{claim.name} fairEnabled_{claim.name} "
+        f"fairStep_{claim.name} fairOther_{claim.name}",
+    ]
+    return Certificate(
+        claim,
+        f"fair_{claim.name}",
+        f"при слабой справедливости каждое исполнение достигает условия {txt} "
+        f"(реакция {rxn.name} включена вне цели, строго уменьшает табличное "
+        f"ранжирование; {len(states)} состояний)",
+        "\n".join(lines),
+    )
+
+
 def _emit_acyclic(net: Network, claim: Claim, cap: int) -> Certificate:
     res = bfs(net, cap=cap)
     if not res.exhausted:
@@ -1669,6 +1831,8 @@ def emit_lean(net: Network, cap: int = 20000, source_display: str | None = None)
             cert = _emit_converge(net, claim, cap)
         elif k == "inevitable":
             cert = _emit_inevitable(net, claim, cap)
+        elif k == "fair":
+            cert = _emit_fair(net, claim, cap)
         elif k == "acyclic":
             cert = _emit_acyclic(net, claim, cap)
         elif k == "cycle":

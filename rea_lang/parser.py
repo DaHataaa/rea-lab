@@ -40,6 +40,7 @@ CLAIM_KINDS = (
     "ranking",
     "converge",
     "inevitable",
+    "fair",
     "acyclic",
     "cycle",
     "exact",
@@ -644,6 +645,7 @@ class _Parser:
             "ranking",
             "converge",
             "inevitable",
+            "fair",
             "can-fire",
             "dead-reaction",
             "leads-to",
@@ -722,6 +724,26 @@ class _Parser:
                     raise self.err(lineno, "веса ранжирования должны быть неотрицательными")
             formula = self.parse_formula(formula_s, lineno, "цели inevitable")
             data = {"weights": tuple(weights) if weights is not None else None, "formula": formula}
+        elif kind == "fair":
+            assert payload is not None
+            if payload.count("->") != 1:
+                raise self.err(
+                    lineno,
+                    "fair записывается как '<реакция или auto> -> <формула-цель>'",
+                )
+            reaction_s, formula_s = payload.split("->")
+            reaction_s = reaction_s.strip()
+            if reaction_s.lower() == "auto":
+                reaction = None
+            else:
+                if not _IDENT_FULL.match(reaction_s):
+                    raise self.err(
+                        lineno,
+                        f"для check fair укажите имя реакции или auto, получено '{reaction_s}'",
+                    )
+                reaction = reaction_s
+            formula = self.parse_formula(formula_s, lineno, "цели fair")
+            data = {"reaction": reaction, "formula": formula}
         elif kind == "until":
             assert payload is not None
             parts = re.split(r"\s+until\s+", payload, maxsplit=1)

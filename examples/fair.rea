@@ -1,0 +1,20 @@
+# Слабая справедливость (weak fairness).
+# A <-> B — бесконечный цикл; реакция exit: D -> C постоянно включена,
+# пока D = 1, и переводит систему в цель C = 1.
+# Без справедливости можно крутиться в A <-> B вечно (см. check cycle),
+# но при слабой справедливости exit обязан сработать, поэтому цель достижима.
+
+network FairExit
+
+species A, B, C, D
+init A = 1, B = 0, C = 0, D = 1
+
+reaction toB: A -> B
+reaction toA: B -> A
+reaction exit: D -> C
+
+check cycle endless
+check fair fair_exit: exit -> C = 1
+check fair auto_exit: auto -> C = 1
+check reachable-if c_possible: C = 1
+check explore states

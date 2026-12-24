@@ -254,6 +254,29 @@ theorem reachable_of_infinite_run (f : Nat → State n) {x0 : State n} (h0 : f 0
   | zero => rw [h0]; exact Reachable.refl
   | succ i ih => exact Reachable.tail ih (hf i)
 
+/-- Labelled execution: at every step the chosen reaction is enabled and
+produces the next state. -/
+def Exec (f : Nat → State n) (rho : Nat → Fin m) : Prop :=
+  ∀ i, N.enabled (f i) (rho i) ∧ f (i + 1) = N.fire (f i) (rho i)
+
+/-- Every labelled execution is an execution in the unlabelled sense. -/
+theorem step_of_exec (f : Nat → State n) (rho : Nat → Fin m) (h : N.Exec f rho) :
+    ∀ i, N.Step (f i) (f (i + 1)) := by
+  intro i
+  exact ⟨rho i, (h i).1, (h i).2⟩
+
+/-- Weak fairness: if a reaction is continuously enabled from some time
+onward, then it fires at least once after every time (hence infinitely often). -/
+def WeakFair (f : Nat → State n) (rho : Nat → Fin m) : Prop :=
+  ∀ r : Fin m, (∃ k, ∀ i, k ≤ i → N.enabled (f i) r) →
+    ∀ k, ∃ i, k ≤ i ∧ rho i = r
+
+/-- Strong fairness: if a reaction is enabled infinitely often, then it fires
+infinitely often. -/
+def StrongFair (f : Nat → State n) (rho : Nat → Fin m) : Prop :=
+  ∀ r : Fin m, (∀ k, ∃ i, k ≤ i ∧ N.enabled (f i) r) →
+    ∀ k, ∃ i, k ≤ i ∧ rho i = r
+
 /-! ## Linear functionals and P-invariants -/
 
 /-- Linear functional `y · x` over the integers.  The network is an explicit
@@ -927,6 +950,110 @@ theorem inevitable_of_tableOutside (P : State n → Prop) [DecidablePred P]
             omega
       have hcontra := hbound (pairRankOf l (f 0) + 1)
       omega
+  · intro x hx hd
+    exact hterm x (N.mem_of_reachable_of_closed C hC hx0 hx) hd
+
+/-- There is no infinite sequence of natural numbers that never increases and
+strictly drops arbitrarily late. -/
+theorem no_infinite_strict_drops (a : Nat → Nat)
+    (hnoninc : ∀ i, a (i + 1) ≤ a i)
+    (hdrop : ∀ k, ∃ i, k ≤ i ∧ a (i + 1) < a i) : False := by
+  have hmono : ∀ {i j : Nat}, i ≤ j → a j ≤ a i := by
+    intro i j hij
+    induction hij with
+    | refl => exact Nat.le_refl (a i)
+    | step _ ih => exact Nat.le_trans (hnoninc _) ih
+  let g : Nat → Nat := fun k =>
+    Nat.rec (Classical.choose (hdrop 0))
+      (fun _ prev => Classical.choose (hdrop (prev + 1))) k
+  have hgstep : ∀ k, g k + 1 ≤ g (k + 1) ∧
+      a (g (k + 1) + 1) < a (g (k + 1)) := by
+    intro k
+    exact Classical.choose_spec (hdrop (g k + 1))
+  have hb : ∀ k, a (g (k + 1) + 1) < a (g k + 1) := by
+    intro k
+    have hs := hgstep k
+    exact Nat.lt_of_lt_of_le hs.2 (hmono hs.1)
+  have hbound : ∀ k, a (g k + 1) + k ≤ a (g 0 + 1) := by
+    intro k
+    induction k with
+    | zero => simp
+    | succ k ih =>
+        have hlt := hb k
+        omega
+  have hcontra := hbound (a (g 0 + 1) + 1)
+  omega
+
+/-- **Weakly fair inevitability with a table rank outside `P`.**
+
+`r` is continuously enabled in every reachable state outside `P`; firing `r`
+either reaches `P` or strictly decreases the table rank, while every other
+reaction cannot increase the rank outside `P`.  Then every **weakly fair**
+labelled execution visits `P`, and every reachable deadlock satisfies `P`.
+Without fairness the other reactions could keep the rank constant forever. -/
+theorem fair_inevitable_of_tableOutside
+    (P : State n → Prop) [DecidablePred P]
+    (C : List (State n)) (hC : N.Closed C) {x0 : State n} (hx0 : x0 ∈ C)
+    (l : List (State n × Nat)) (r : Fin m)
+    (hterm : ∀ x, x ∈ C → (¬ ∃ s : Fin m, N.enabled x s) → P x)
+    (hen : ∀ x, x ∈ C → ¬ P x → N.enabled x r)
+    (hr : ∀ x, x ∈ C → ¬ P x →
+      P (N.fire x r) ∨ pairRankOf l (N.fire x r) < pairRankOf l x)
+    (hother : ∀ x, x ∈ C → ¬ P x → ∀ s : Fin m, N.enabled x s → s ≠ r →
+      P (N.fire x s) ∨ pairRankOf l (N.fire x s) ≤ pairRankOf l x) :
+    (∀ f : Nat → State n, ∀ rho : Nat → Fin m, f 0 = x0 → N.Exec f rho →
+      N.WeakFair f rho → ∃ i, P (f i)) ∧
+    (∀ x : State n, N.Reachable x0 x → (¬ ∃ s : Fin m, N.enabled x s) → P x) := by
+  constructor
+  · intro f rho h0 hexec hfair
+    apply Classical.byContradiction
+    intro hnoExists
+    have hno : ∀ i, ¬ P (f i) := fun i hi => hnoExists ⟨i, hi⟩
+    have hstep : ∀ i, N.Step (f i) (f (i + 1)) := N.step_of_exec f rho hexec
+    have hreach : ∀ i, N.Reachable x0 (f i) := by
+      intro i
+      induction i with
+      | zero => rw [h0]; exact Reachable.refl
+      | succ i ih => exact Reachable.tail ih (hstep i)
+    have hmem : ∀ i, f i ∈ C := fun i =>
+      N.mem_of_reachable_of_closed C hC hx0 (hreach i)
+    have hnoninc : ∀ i, pairRankOf l (f (i + 1)) ≤ pairRankOf l (f i) := by
+      intro i
+      have hi := hexec i
+      by_cases hrfire : rho i = r
+      · have hhr := hr (f i) (hmem i) (hno i)
+        have hfireEq : f (i + 1) = N.fire (f i) r := by
+          rw [hi.2, hrfire]
+        have hp : ¬ P (N.fire (f i) r) := by
+          intro hP
+          exact hno (i + 1) (by rw [hfireEq]; exact hP)
+        have hlt := hhr.resolve_left hp
+        rw [hfireEq]
+        exact Nat.le_of_lt hlt
+      · have hho := hother (f i) (hmem i) (hno i) (rho i) hi.1 hrfire
+        have hp : ¬ P (N.fire (f i) (rho i)) := by
+          intro hP
+          exact hno (i + 1) (by rw [hi.2]; exact hP)
+        have hle := hho.resolve_left hp
+        rw [hi.2]
+        exact hle
+    have hdrops : ∀ k, ∃ i, k ≤ i ∧
+        pairRankOf l (f (i + 1)) < pairRankOf l (f i) := by
+      intro k
+      have hcont : ∃ k0, ∀ i, k0 ≤ i → N.enabled (f i) r :=
+        ⟨0, fun i _ => hen (f i) (hmem i) (hno i)⟩
+      obtain ⟨i, hik, hrho⟩ := hfair r hcont k
+      refine ⟨i, hik, ?_⟩
+      have hhr := hr (f i) (hmem i) (hno i)
+      have hfireEq : f (i + 1) = N.fire (f i) r := by
+        rw [(hexec i).2, hrho]
+      have hp : ¬ P (N.fire (f i) r) := by
+        intro hP
+        exact hno (i + 1) (by rw [hfireEq]; exact hP)
+      have hlt := hhr.resolve_left hp
+      rw [hfireEq]
+      exact hlt
+    exact no_infinite_strict_drops (fun i => pairRankOf l (f i)) hnoninc hdrops
   · intro x hx hd
     exact hterm x (N.mem_of_reachable_of_closed C hC hx0 hx) hd
 

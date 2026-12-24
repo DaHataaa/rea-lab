@@ -773,6 +773,23 @@ class EmitTests(unittest.TestCase):
             emit_lean(bad2)
         self.assertIn("цикл", ctx2.exception.message)
 
+    def test_fair(self) -> None:
+        fair = parse_file(str(ROOT / "examples" / "fair.rea"))
+        em = emit_lean(fair)
+        self.assertIn("theorem fair_fair_exit", em.code)
+        self.assertIn("theorem fairEnabled_fair_exit", em.code)
+        self.assertIn("theorem fair_auto_exit", em.code)
+        self.assertIn("theorem fairStep_auto_exit", em.code)
+        self.assertIn("N.WeakFair", em.code)
+        bad = parse_text(
+            "network W\nspecies A, B\ninit A = 1, B = 0\n"
+            "reaction toB: A -> B\nreaction toA: B -> A\n"
+            "check fair bad: toB -> A = 1\n"
+        )
+        with self.assertRaises(ReaError) as ctx:
+            emit_lean(bad)
+        self.assertIn("не включена", ctx.exception.message)
+
     def test_cycle(self) -> None:
         net = parse_file(str(ROOT / "examples" / "switch.rea"))
         em = emit_lean(net)

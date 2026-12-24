@@ -27,6 +27,7 @@ import Rea.Generated.CorpusRev03
 import Rea.Generated.CorpusRev04
 import Rea.Generated.CorpusRev05
 import Rea.Generated.EgBranch
+import Rea.Generated.FairExit
 import Rea.Generated.Guarded
 import Rea.Generated.Inhibit
 import Rea.Generated.Mutex

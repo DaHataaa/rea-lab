@@ -431,6 +431,18 @@ def validate_network(net: Network) -> None:
                         f"выражение {net.format_linear(w)} не является инвариантом, "
                         f"поэтому не годится для границы: реакция {rxn.name} меняет его на {delta:+d}",
                     )
+        elif k == "fair":
+            rname = p["reaction"]
+            if rname is None:
+                p["index"] = None
+            else:
+                idx = next((i for i, rxn in enumerate(net.reactions) if rxn.name == rname), None)
+                if idx is None:
+                    names = ", ".join(rxn.name for rxn in net.reactions)
+                    raise _claim_error(
+                        net, claim, f"реакция '{rname}' не найдена (есть: {names})"
+                    )
+                p["index"] = idx
         elif k in ("always", "ef", "eg", "reachable-if", "unreachable-if", "inevitable", "leads-to", "until"):
             pass
         elif k in ("can-fire", "dead-reaction"):
