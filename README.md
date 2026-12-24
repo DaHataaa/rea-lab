@@ -854,7 +854,13 @@ JupyterLab удобен для ноутбуков, но не является ID
 - **Rust `rea-engine`**: парсер/саммари модели (network, species, init, reactions,
   candidates, claims, diagnostics);
 - **Model Graph** — интерактивный species–reaction гиперграф;
-- **Inspector** — виды, реакции, условия, ставки, утверждения, диагностика;
+- **Inspector** — виды, реакции, условия, ставки, утверждения, диагностика
+  (кликабельная, с переходом к строке);
+- **Rea Reference & Help** (`F1` / `?` / кнопка Help) — поисковая справка по
+  языку, формулам, всем 29 видам `check`, workflow, shortcuts и TCB с кнопкой
+  вставки шаблона; контекстный `?` у каждого утверждения;
+- **Monaco Intelligence** — автодополнение keywords/шаблонов/видов/реакций,
+  hover-карточки и inline-маркеры диагностики;
 - **Proof Inspector**: `Verify` запускает Lean-сборку, `Certify` — `rea-cert/1` +
   независимый `check-cert`;
 - **`rea-lsp`** на `tower-lsp` (диагностика/hover/full-sync) и **`rea-lean-bridge`**;

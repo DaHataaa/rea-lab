@@ -16,10 +16,18 @@ Cytoscape, с реальным разбором `.rea`, графом модел�
 - **Model Graph**: интерактивный species–reaction гиперграф на Cytoscape
   (виды, реакции, candidate-реакции, reactant/product-связи).
 - **Inspector**: виды, реакции, условия `unless`/`when`, ставки, утверждения и
-  диагностики в реальном времени.
+  диагностики в реальном времени; кликабельные диагностики переводят редактор
+  к нужной строке.
+- **Rea Reference & Help (`F1` / `?` / кнопка Help)**: встроенная поисковая
+  справка по языку, формулам, всем 29 видам `check`, workflow, горячим клавишам
+  и TCB; у каждого шаблона есть кнопка «Вставить» (добавляет пример в конец
+  файла). Контекстная справка `?` открывается у каждого утверждения.
+- **Monaco Intelligence**: автодополнение keywords/check-шаблонов/видов/реакций,
+  hover-карточки по claim-видам и символам модели, inline-маркеры диагностики.
 - **Proof Inspector**: кнопка **Verify** запускает `python -m rea_lang build <файл>`
   (Lean kernel), кнопка **Certify** экспортирует `rea-cert/1` JSON и прогоняет
-  независимый `check-cert`.
+  независимый `check-cert`; у каждого утверждения есть контекстный `?` по его
+  виду проверки.
 - **`rea-lsp`**: минимальный LSP-сервер на Rust (`tower-lsp`) с диагностикой,
   hover-сводками и full-sync; общий язык для Studio и будущего VS Code extension.
 - **`rea-lean-bridge`**: мост к Lean/lake и Python-эталону с фиксацией времени,
@@ -94,6 +102,11 @@ pnpm build                    # TypeScript + Vite production build
 pnpm tauri dev                # запуск desktop-приложения (Vite + Rust)
 pnpm tauri build --debug --no-bundle   # собрать exe без установщика
 pnpm tauri build              # release + установщик (MSI/NSIS на Windows)
+
+# горячие клавиши в приложении:
+#   Ctrl/Cmd+S — сохранить модель
+#   F1 или ?   — Rea Reference & Help (поиск, шаблоны, контекстная справка)
+#   Esc        — закрыть справку
 
 cargo check --workspace
 cargo test --workspace        # engine + bridge + LSP + Tauri bridge tests

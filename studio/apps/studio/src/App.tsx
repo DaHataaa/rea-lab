@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Editor, { type OnMount } from "@monaco-editor/react";
+import Editor, { type Monaco, type OnMount } from "@monaco-editor/react";
 import { invoke } from "@tauri-apps/api/core";
 import type {
   CheckCertResult,
@@ -19,24 +19,47 @@ import {
   FileCode2,
   FlaskConical,
   GitBranch,
+  HelpCircle,
   Layers,
   Loader2,
   Microscope,
   Network,
   Play,
   Save,
+  Search,
   ShieldCheck,
   Sparkles,
   Terminal,
   Workflow,
+  X,
   XCircle,
 } from "lucide-react";
 import { ModelGraph } from "./ModelGraph";
-import { registerReaLanguage, REA_LANGUAGE_ID } from "./monacoRea";
+import {
+  registerReaIntelligence,
+  registerReaLanguage,
+  REA_LANGUAGE_ID,
+} from "./monacoRea";
+import {
+  CATEGORY_LABELS,
+  searchReference,
+  type ReferenceCategory,
+  type ReferenceEntry,
+} from "./reference";
 import "./App.css";
 
 type Panel = "graph" | "state" | "proof" | "time";
 type Busy = "verify" | "certify" | null;
+type EditorInstance = Parameters<OnMount>[0];
+const HELP_CATEGORIES: Array<ReferenceCategory | "all"> = [
+  "all",
+  "language",
+  "formula",
+  "claim",
+  "workflow",
+  "shortcut",
+  "trust",
+];
 
 const PANEL_META: Record<Panel, { label: string; icon: typeof Network }> = {
   graph: { label: "Model Graph", icon: Network },
@@ -57,13 +80,29 @@ function App() {
   const [certify, setCertify] = useState<CheckCertResult | null>(null);
   const [busy, setBusy] = useState<Busy>(null);
   const [toast, setToast] = useState("");
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [helpQuery, setHelpQuery] = useState("");
+  const [helpCategory, setHelpCategory] = useState<ReferenceCategory | "all">("all");
   const toastTimer = useRef<number | null>(null);
+  const editorRef = useRef<EditorInstance | null>(null);
+  const monacoRef = useRef<Monaco | null>(null);
+  const analysisRef = useRef<ParseResult | null>(null);
+  analysisRef.current = analysis;
 
   const notify = useCallback((message: string) => {
     setToast(message);
     if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(""), 3200);
   }, []);
+
+  const openHelp = useCallback(
+    (query = "", category: ReferenceCategory | "all" = "all") => {
+      setHelpQuery(query);
+      setHelpCategory(category);
+      setHelpOpen(true);
+    },
+    [],
+  );
 
   const openModel = useCallback(
     async (path: string) => {
@@ -126,6 +165,54 @@ function App() {
     return () => window.clearTimeout(timer);
   }, [content, selectedPath]);
 
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const typing =
+        !!target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable);
+      if (event.key === "F1") {
+        event.preventDefault();
+        setHelpOpen((v) => !v);
+      } else if (event.key === "Escape") {
+        setHelpOpen(false);
+      } else if (event.key === "?" && !typing && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        event.preventDefault();
+        setHelpOpen(true);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  useEffect(() => {
+    const monaco = monacoRef.current;
+    const model = editorRef.current?.getModel();
+    if (!monaco || !model) return;
+    const lineCount = model.getLineCount();
+    const markers = (analysis?.diagnostics ?? []).map((d) => {
+      const line = Math.min(Math.max(1, d.line), lineCount);
+      const endColumn = Math.max(1, model.getLineMaxColumn(line));
+      return {
+        severity:
+          d.severity === "error"
+            ? monaco.MarkerSeverity.Error
+            : d.severity === "warning"
+              ? monaco.MarkerSeverity.Warning
+              : monaco.MarkerSeverity.Info,
+        startLineNumber: line,
+        startColumn: 1,
+        endLineNumber: line,
+        endColumn,
+        message: d.message,
+        source: "rea-engine",
+      };
+    });
+    monaco.editor.setModelMarkers(model, "rea-engine", markers);
+  }, [analysis, selectedPath]);
+
   const saveCurrent = useCallback(async (): Promise<boolean> => {
     if (!selectedPath) return false;
     try {
@@ -176,11 +263,59 @@ function App() {
     }
   }, [dirty, notify, saveCurrent, selectedPath]);
 
+  const goToLine = useCallback((line: number) => {
+    const editor = editorRef.current;
+    const model = editor?.getModel();
+    if (!editor || !model) return;
+    const target = Math.min(Math.max(1, line), model.getLineCount());
+    editor.revealLineInCenter(target);
+    editor.setPosition({ lineNumber: target, column: 1 });
+    editor.focus();
+  }, []);
+
+  const insertTemplate = useCallback(
+    (entry: ReferenceEntry) => {
+      const editor = editorRef.current;
+      const monaco = monacoRef.current;
+      const model = editor?.getModel();
+      if (!editor || !monaco || !model) {
+        notify("Откройте модель, чтобы вставить шаблон");
+        return;
+      }
+      const text = entry.insertText ?? entry.example;
+      if (!text) {
+        notify("У этого справочного пункта нет шаблона");
+        return;
+      }
+      const lastLine = model.getLineCount();
+      const lastColumn = model.getLineMaxColumn(lastLine);
+      const prefix = model.getValue().length > 0 && !model.getValue().endsWith("\n") ? "\n" : "";
+      editor.executeEdits("rea-help-insert", [
+        {
+          range: new monaco.Range(lastLine, lastColumn, lastLine, lastColumn),
+          text: `${prefix}${text}\n`,
+          forceMoveMarkers: true,
+        },
+      ]);
+      editor.revealLineInCenter(model.getLineCount());
+      editor.focus();
+      notify(`Шаблон «${entry.title}» добавлен в конец файла`);
+    },
+    [notify],
+  );
+
   const onMount: OnMount = (editor, monaco) => {
+    editorRef.current = editor;
+    monacoRef.current = monaco;
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
       void handleSave();
     });
   };
+
+  const filteredHelp = useMemo(
+    () => searchReference(helpQuery, helpCategory),
+    [helpCategory, helpQuery],
+  );
 
   const groupedModels = useMemo(() => {
     const groups = new Map<string, ModelFile[]>();
@@ -263,6 +398,13 @@ function App() {
             {busy === "certify" ? <Loader2 size={14} className="spin" /> : <BadgeCheck size={14} />}
             Certify
           </button>
+          <button
+            className={`btn help-btn ${helpOpen ? "active" : ""}`}
+            onClick={() => setHelpOpen((v) => !v)}
+            title="Rea Reference & Help (F1 или ?)"
+          >
+            <HelpCircle size={14} /> Help
+          </button>
         </div>
       </header>
 
@@ -332,27 +474,7 @@ function App() {
                 value={content}
                 beforeMount={(monaco) => {
                   registerReaLanguage(monaco);
-                  monaco.editor.defineTheme("rea-dark", {
-                    base: "vs-dark",
-                    inherit: true,
-                    rules: [
-                      { token: "keyword", foreground: "ff7ac6", fontStyle: "bold" },
-                      { token: "type.identifier", foreground: "7aa2f7" },
-                      { token: "number", foreground: "ffcb6b" },
-                      { token: "operator", foreground: "89ddff" },
-                      { token: "comment", foreground: "6b7b8d", fontStyle: "italic" },
-                    ],
-                    colors: {
-                      "editor.background": "#0d1117",
-                      "editor.foreground": "#e6edf3",
-                      "editorLineNumber.foreground": "#4b5563",
-                      "editorLineNumber.activeForeground": "#9ecbff",
-                      "editorCursor.foreground": "#4cc9f0",
-                      "editor.selectionBackground": "#264f78",
-                      "editor.lineHighlightBackground": "#161b22",
-                      "editorIndentGuide.background1": "#1f2937",
-                    },
-                  });
+                  registerReaIntelligence(monaco, () => analysisRef.current);
                 }}
                 onMount={onMount}
                 onChange={(value) => {
@@ -459,6 +581,13 @@ function App() {
                         <span className="kind-badge">{claim.kind}</span>
                         <span className="claim-name">{claim.name}</span>
                         <span className="claim-line">:{claim.line}</span>
+                        <button
+                          className="help-mini"
+                          title={`Справка: check ${claim.kind}`}
+                          onClick={() => openHelp(claim.kind, "claim")}
+                        >
+                          <HelpCircle size={12} />
+                        </button>
                         <Circle size={8} className="claim-pending" fill="currentColor" strokeWidth={0} />
                       </div>
                     ))}
@@ -563,10 +692,15 @@ function App() {
                   <AlertTriangle size={13} /> Diagnostics
                 </div>
                 {diagnostics.map((d, i) => (
-                  <div className={`diag-row ${d.severity}`} key={`${d.line}-${i}`}>
+                  <button
+                    className={`diag-row ${d.severity}`}
+                    key={`${d.line}-${i}`}
+                    onClick={() => goToLine(d.line)}
+                    title="Перейти к строке"
+                  >
                     <span className="diag-line">:{d.line}</span>
                     <span>{d.message}</span>
-                  </div>
+                  </button>
                 ))}
               </section>
             )}
@@ -603,20 +737,121 @@ function App() {
                 <BookOpen size={13} /> Claims <span className="kicker-count">{claimCount}</span>
               </div>
               {(analysis?.claims ?? []).map((claim) => (
-                <button
-                  className="claim-inspector-row"
-                  key={`${claim.kind}-${claim.name}`}
-                  onClick={() => setPanel("proof")}
-                >
-                  <span className="kind-badge">{claim.kind}</span>
-                  <span className="claim-name">{claim.name}</span>
-                  <Terminal size={12} className="claim-open" />
-                </button>
+                <div className="claim-inspector-row" key={`${claim.kind}-${claim.name}`}>
+                  <button
+                    className="claim-inspector-main"
+                    onClick={() => setPanel("proof")}
+                    title="Открыть Proof Inspector"
+                  >
+                    <span className="kind-badge">{claim.kind}</span>
+                    <span className="claim-name">{claim.name}</span>
+                    <Terminal size={12} className="claim-open" />
+                  </button>
+                  <button
+                    className="help-mini"
+                    title={`Справка: check ${claim.kind}`}
+                    onClick={() => openHelp(claim.kind, "claim")}
+                  >
+                    <HelpCircle size={12} />
+                  </button>
+                </div>
               ))}
             </section>
           </div>
         </aside>
       </div>
+
+      {helpOpen && (
+        <div className="help-overlay" onClick={() => setHelpOpen(false)}>
+          <aside className="help-drawer" onClick={(e) => e.stopPropagation()}>
+            <div className="help-head">
+              <div>
+                <div className="help-title">
+                  <HelpCircle size={17} /> Rea Reference &amp; Help
+                </div>
+                <div className="help-sub">
+                  справка по языку, формулам, всем check-видам и рабочим приёмам
+                </div>
+              </div>
+              <button
+                className="btn icon-btn"
+                onClick={() => setHelpOpen(false)}
+                title="Закрыть (Esc)"
+              >
+                <X size={15} />
+              </button>
+            </div>
+
+            <div className="help-search">
+              <Search size={14} />
+              <input
+                autoFocus
+                value={helpQuery}
+                onChange={(e) => setHelpQuery(e.target.value)}
+                placeholder="Поиск: invariant, until, fairness, guard, Unicode, check-cert…"
+              />
+              {helpQuery && (
+                <button
+                  className="help-clear"
+                  onClick={() => setHelpQuery("")}
+                  title="Очистить"
+                >
+                  <X size={12} />
+                </button>
+              )}
+            </div>
+
+            <div className="help-categories">
+              {HELP_CATEGORIES.map((cat) => (
+                <button
+                  key={cat}
+                  className={`help-cat-chip ${helpCategory === cat ? "active" : ""}`}
+                  onClick={() => setHelpCategory(cat)}
+                >
+                  {cat === "all" ? "Все" : CATEGORY_LABELS[cat]}
+                </button>
+              ))}
+            </div>
+
+            <div className="help-list">
+              {filteredHelp.length === 0 && (
+                <div className="help-empty">
+                  <Search size={18} />
+                  <p>Ничего не найдено. Попробуйте другое слово или выберите «Все».</p>
+                </div>
+              )}
+              {filteredHelp.map((entry) => (
+                <article className="help-entry" key={entry.id}>
+                  <div className="help-entry-head">
+                    <span className={`help-cat-tag cat-${entry.category}`}>
+                      {CATEGORY_LABELS[entry.category]}
+                    </span>
+                    <h3>{entry.title}</h3>
+                    {(entry.insertText || entry.example) && (
+                      <button
+                        className="btn tiny"
+                        onClick={() => insertTemplate(entry)}
+                        title="Добавить шаблон в конец текущего файла"
+                      >
+                        Вставить
+                      </button>
+                    )}
+                  </div>
+                  {entry.syntax && <code className="help-syntax">{entry.syntax}</code>}
+                  <p>{entry.summary}</p>
+                  {entry.example && <pre className="help-example">{entry.example}</pre>}
+                </article>
+              ))}
+            </div>
+
+            <div className="help-foot">
+              <span><kbd>F1</kbd> / <kbd>?</kbd> — открыть справку</span>
+              <span><kbd>Esc</kbd> — закрыть</span>
+              <span><kbd>Ctrl/Cmd+S</kbd> — сохранить</span>
+            </div>
+          </aside>
+        </div>
+      )}
 
       {toast && <div className="toast">{toast}</div>}
     </div>

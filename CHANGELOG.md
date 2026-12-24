@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.0 — 2026-12-24
+
+- **Rea Reference & Help** drawer in Studio (`F1` / `?` / кнопка Help):
+  поиск по языку, формулам, всем 29 видам `check`, workflow, shortcuts и TCB;
+  шаблоны вставляются в конец файла одной кнопкой.
+- **Monaco intelligence**: контекстные автодополнения (keywords, check-шаблоны,
+  species, реакции), hover-карточки по claim-видам и символам модели,
+  inline-маркеры диагностики из `rea-engine`.
+- Кликабельные диагностики в Inspector (переход к строке), контекстная справка
+  по каждому утверждению из Proof Inspector и Inspector.
+- First packaged GitHub release: Windows build Rea Studio + docs.
+
 ## 0.5.0 — 2026-12-24
 
 - **Rea Studio skeleton** in `studio/`: Tauri 2 + Rust workspace + React/TypeScript +

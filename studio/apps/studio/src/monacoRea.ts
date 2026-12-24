@@ -1,6 +1,10 @@
 import type { Monaco } from "@monaco-editor/react";
+import type { languages } from "monaco-editor";
+import type { ParseResult } from "@rea/protocol";
+import { CLAIM_REFERENCE, CLAIM_SNIPPETS, REFERENCE_ENTRIES } from "./reference";
 
 export const REA_LANGUAGE_ID = "rea";
+const intelligenceRegistered = new WeakSet<Monaco>();
 
 export function registerReaLanguage(monaco: Monaco): void {
   if (monaco.languages.getLanguages().some((l) => l.id === REA_LANGUAGE_ID)) {
@@ -136,6 +140,157 @@ export function registerReaLanguage(monaco: Monaco): void {
       "editor.lineHighlightBackground": "#161b22",
       "editorIndentGuide.background1": "#1f2937",
       "editorGutter.background": "#0d1117",
+    },
+  });
+}
+
+/** Context-aware completions and hover cards for Rea in Monaco. */
+export function registerReaIntelligence(
+  monaco: Monaco,
+  getAnalysis: () => ParseResult | null,
+): void {
+  if (intelligenceRegistered.has(monaco)) return;
+  intelligenceRegistered.add(monaco);
+
+  const keywords = [
+    "network",
+    "species",
+    "init",
+    "reaction",
+    "candidate",
+    "check",
+    "unless",
+    "when",
+    "auto",
+    "and",
+    "or",
+    "not",
+    "true",
+    "false",
+  ];
+
+  monaco.languages.registerCompletionItemProvider(REA_LANGUAGE_ID, {
+    triggerCharacters: [":", " ", "(", "+", "="],
+    provideCompletionItems(model, position) {
+      const word = model.getWordUntilPosition(position);
+      const range = {
+        startLineNumber: position.lineNumber,
+        endLineNumber: position.lineNumber,
+        startColumn: word.startColumn,
+        endColumn: word.endColumn,
+      };
+      const suggestions: languages.CompletionItem[] = [];
+      for (const kw of keywords) {
+        suggestions.push({
+          label: kw,
+          kind: monaco.languages.CompletionItemKind.Keyword,
+          insertText: kw,
+          range,
+        });
+      }
+      for (const snippet of CLAIM_SNIPPETS) {
+        suggestions.push({
+          label: `check ${snippet.kind}`,
+          kind: monaco.languages.CompletionItemKind.Snippet,
+          insertText: snippet.example,
+          detail: "шаблон утверждения",
+          documentation: CLAIM_REFERENCE[snippet.kind]?.summary,
+          range,
+        });
+      }
+      const analysis = getAnalysis();
+      if (analysis) {
+        for (const species of analysis.species) {
+          suggestions.push({
+            label: species,
+            kind: monaco.languages.CompletionItemKind.Variable,
+            insertText: species,
+            detail: "species",
+            range,
+          });
+        }
+        for (const rxn of [...analysis.reactions, ...analysis.candidates]) {
+          suggestions.push({
+            label: rxn.name,
+            kind: monaco.languages.CompletionItemKind.Function,
+            insertText: rxn.name,
+            detail: rxn.candidate ? "candidate reaction" : "reaction",
+            documentation: `${rxn.lhs} → ${rxn.rhs}`,
+            range,
+          });
+        }
+      }
+      return { suggestions };
+    },
+  });
+
+  monaco.languages.registerHoverProvider(REA_LANGUAGE_ID, {
+    provideHover(model, position) {
+      const word = model.getWordAtPosition(position);
+      if (!word) return null;
+      const range = new monaco.Range(
+        position.lineNumber,
+        word.startColumn,
+        position.lineNumber,
+        word.endColumn,
+      );
+      const claim = CLAIM_REFERENCE[word.word];
+      if (claim) {
+        const parts = [
+          `**${claim.title}**`,
+          "",
+          `\`${claim.syntax ?? ""}\``,
+          "",
+          claim.summary,
+        ];
+        if (claim.example) {
+          parts.push("", "```rea", claim.example, "```");
+        }
+        return { range, contents: [{ value: parts.join("\n") }] };
+      }
+      const analysis = getAnalysis();
+      if (analysis) {
+        if (analysis.species.includes(word.word)) {
+          const uses = [...analysis.reactions, ...analysis.candidates]
+            .filter((r) => r.reactants.includes(word.word) || r.products.includes(word.word))
+            .map((r) => r.name);
+          return {
+            range,
+            contents: [
+              {
+                value: `**species \`${word.word}\`**\n\nРеакции: ${
+                  uses.length ? uses.join(", ") : "—"
+                }`,
+              },
+            ],
+          };
+        }
+        const rxn = [...analysis.reactions, ...analysis.candidates].find(
+          (r) => r.name === word.word,
+        );
+        if (rxn) {
+          const parts = [
+            `**${rxn.candidate ? "candidate" : "reaction"} \`${rxn.name}\`**`,
+            "",
+            "```rea",
+            rxn.raw,
+            "```",
+          ];
+          if (rxn.conditions) parts.push("", `Условия: \`${rxn.conditions}\``);
+          if (rxn.rate) parts.push("", `Скорость: \`${rxn.rate}\``);
+          return { range, contents: [{ value: parts.join("\n") }] };
+        }
+      }
+      const entry = REFERENCE_ENTRIES.find((e) => e.keywords?.includes(word.word));
+      if (entry) {
+        return {
+          range,
+          contents: [
+            { value: `**${entry.title}**\n\n${entry.summary}\n\n\`${entry.syntax ?? ""}\`` },
+          ],
+        };
+      }
+      return null;
     },
   });
 }
