@@ -182,6 +182,20 @@ export interface SimulationResult {
   seed: number;
 }
 
+export interface OdePoint {
+  time: number;
+  state: number[];
+}
+
+export interface OdeResult {
+  network: string;
+  species: string[];
+  trace: OdePoint[];
+  totalTime: number;
+  steps: number;
+  method: string;
+}
+
 export interface StateCycle {
   nodes: number[];
   edges: number[];

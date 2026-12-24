@@ -752,6 +752,24 @@ pub struct SimulationResult {
     pub seed: u64,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct OdePoint {
+    pub time: f64,
+    pub state: Vec<f64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct OdeResult {
+    pub network: String,
+    pub species: Vec<String>,
+    pub trace: Vec<OdePoint>,
+    pub total_time: f64,
+    pub steps: usize,
+    pub method: String,
+}
+
 struct SimRng {
     state: u64,
 }
@@ -866,6 +884,127 @@ pub fn simulate_gillespie(
     })
 }
 
+fn mass_action_factor(x: f64, k: u32) -> f64 {
+    if k == 0 {
+        return 1.0;
+    }
+    if x <= 0.0 {
+        return 0.0;
+    }
+    let mut factorial = 1.0f64;
+    for j in 2..=k {
+        factorial *= j as f64;
+    }
+    x.powi(k as i32) / factorial
+}
+
+fn ode_derivative(model: &Model, x: &[f64]) -> Vec<f64> {
+    let n = model.species.len();
+    let mut d = vec![0.0f64; n];
+    for rxn in &model.reactions {
+        let mut allowed = true;
+        for i in 0..n {
+            if rxn.react[i] > 0 && x[i] <= 1e-12 {
+                allowed = false;
+                break;
+            }
+            if rxn.limits[i] != 0 && x[i] >= rxn.limits[i] as f64 {
+                allowed = false;
+                break;
+            }
+        }
+        if !allowed {
+            continue;
+        }
+        for guard in &rxn.guards {
+            let sum: f64 = guard
+                .weights
+                .iter()
+                .zip(x.iter())
+                .map(|(w, v)| (*w as f64) * *v)
+                .sum();
+            if sum > guard.rhs as f64 + 1e-9 {
+                allowed = false;
+                break;
+            }
+        }
+        if !allowed {
+            continue;
+        }
+        let mut flux = rxn.rate;
+        for i in 0..n {
+            let a = rxn.react[i];
+            if a > 0 {
+                flux *= mass_action_factor(x[i], a);
+            }
+        }
+        if flux == 0.0 {
+            continue;
+        }
+        for i in 0..n {
+            d[i] += flux * (rxn.prod[i] as f64 - rxn.react[i] as f64);
+        }
+    }
+    d
+}
+
+/// Deterministic mass-action ODE integration (classic RK4) for comparing
+/// against Gillespie trajectories in Time Lab.
+pub fn simulate_ode(
+    source: &str,
+    total_time: f64,
+    steps: usize,
+) -> Result<OdeResult, String> {
+    let model = parse_model(source)?;
+    let steps = steps.clamp(1, 4000);
+    let total_time = total_time.clamp(0.01, 10_000.0);
+    let dt = total_time / steps as f64;
+    let mut x: Vec<f64> = model.inits[0].iter().map(|v| *v as f64).collect();
+    let mut trace = vec![OdePoint {
+        time: 0.0,
+        state: x.clone(),
+    }];
+    for step in 1..=steps {
+        let k1 = ode_derivative(&model, &x);
+        let x2: Vec<f64> = x
+            .iter()
+            .zip(k1.iter())
+            .map(|(v, k)| (v + 0.5 * dt * k).max(0.0))
+            .collect();
+        let k2 = ode_derivative(&model, &x2);
+        let x3: Vec<f64> = x
+            .iter()
+            .zip(k2.iter())
+            .map(|(v, k)| (v + 0.5 * dt * k).max(0.0))
+            .collect();
+        let k3 = ode_derivative(&model, &x3);
+        let x4: Vec<f64> = x
+            .iter()
+            .zip(k3.iter())
+            .map(|(v, k)| (v + dt * k).max(0.0))
+            .collect();
+        let k4 = ode_derivative(&model, &x4);
+        let mut next = Vec::with_capacity(x.len());
+        for i in 0..x.len() {
+            let val = x[i] + dt * (k1[i] + 2.0 * k2[i] + 2.0 * k3[i] + k4[i]) / 6.0;
+            next.push(if val.is_finite() { val.max(0.0) } else { x[i] });
+        }
+        x = next;
+        trace.push(OdePoint {
+            time: dt * step as f64,
+            state: x.clone(),
+        });
+    }
+    Ok(OdeResult {
+        network: model.name,
+        species: model.species,
+        trace,
+        total_time,
+        steps,
+        method: "RK4".to_string(),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -955,6 +1094,36 @@ mod tests {
         assert_eq!(sim.trace.last().unwrap().state, vec![1, 2, 2]);
         let model = parse_model(src).unwrap();
         assert_eq!(model.reactions[0].rate, 2.0);
+    }
+
+    #[test]
+    fn ode_conserves_switch_mass() {
+        let ode = simulate_ode(SWITCH, 3.0, 60).unwrap();
+        assert_eq!(ode.trace.len(), 61);
+        assert_eq!(ode.method, "RK4");
+        assert!((ode.trace.last().unwrap().time - 3.0).abs() < 1e-9);
+        for point in &ode.trace {
+            let total: f64 = point.state.iter().sum();
+            assert!((total - 1.0).abs() < 1e-6, "total={total}");
+            assert!(point.state.iter().all(|v| *v >= 0.0));
+        }
+        let again = simulate_ode(SWITCH, 3.0, 60).unwrap();
+        assert_eq!(ode.trace, again.trace);
+    }
+
+    #[test]
+    fn ode_decays_irreversible_reaction() {
+        let src = r#"
+            network Threshold
+            species A, B, C
+            init A = 3, B = 0, C = 0
+            reaction r [rate = 2]: A -> B + C
+        "#;
+        let ode = simulate_ode(src, 5.0, 150).unwrap();
+        let last = ode.trace.last().unwrap();
+        assert!(last.state[0] < 1e-3, "state={:?}", last.state);
+        assert!((last.state[1] - 3.0).abs() < 1e-2);
+        assert!((last.state[2] - 3.0).abs() < 1e-2);
     }
 
     #[test]

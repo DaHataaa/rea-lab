@@ -10,6 +10,7 @@ import type {
   DownloadResult,
   InstallNowResult,
   ModelFile,
+  OdeResult,
   ParseResult,
   ReleaseAsset,
   SimulationResult,
@@ -178,6 +179,8 @@ function App() {
   const [simSteps, setSimSteps] = useState(20);
   const [simSeed, setSimSeed] = useState(1);
   const [simulation, setSimulation] = useState<SimulationResult | null>(null);
+  const [ode, setOde] = useState<OdeResult | null>(null);
+  const [showOde, setShowOde] = useState(true);
   const [simError, setSimError] = useState("");
   const [simBusy, setSimBusy] = useState(false);
   const [space, setSpace] = useState<StateSpaceResult | null>(null);
@@ -364,6 +367,7 @@ function App() {
         setSelectedState(null);
         setHighlightCycle(false);
         setSimulation(null);
+        setOde(null);
         setSimError("");
         setInitIndex(0);
         setSpaceError("");
@@ -567,9 +571,21 @@ function App() {
         seed: simSeed,
       });
       setSimulation(result);
+      try {
+        const odeTotal = Math.max(2, result.totalTime * 1.15);
+        const odeResult = await invoke<OdeResult>("simulate_ode", {
+          source: content,
+          totalTime: odeTotal,
+          points: 160,
+        });
+        setOde(odeResult);
+      } catch {
+        setOde(null);
+      }
     } catch (error) {
       setSimError(String(error));
       setSimulation(null);
+      setOde(null);
     } finally {
       setSimBusy(false);
     }
@@ -1670,6 +1686,16 @@ function App() {
                         {simBusy ? <Loader2 size={14} className="spin" /> : <Play size={14} />}
                         Запустить
                       </button>
+                      {ode && (
+                        <label className="ode-toggle" title="Показать детерминированную ODE-траекторию (RK4)">
+                          <input
+                            type="checkbox"
+                            checked={showOde}
+                            onChange={(e) => setShowOde(e.target.checked)}
+                          />
+                          ODE
+                        </label>
+                      )}
                     </div>
                     {simulation && (
                       <div className="state-chips">
@@ -1679,6 +1705,7 @@ function App() {
                           {simulation.deadlocked ? "deadlock" : "steps limit"}
                         </span>
                         <span className="stat-chip">seed {simulation.seed}</span>
+                        {ode && <span className="stat-chip cycle">ODE {ode.method}</span>}
                       </div>
                     )}
                   </div>
@@ -1692,13 +1719,17 @@ function App() {
                   <div className="time-main">
                     <div className="time-chart-card">
                       {simulation ? (
-                        <SimulationChart simulation={simulation} />
+                        <SimulationChart
+                          simulation={simulation}
+                          ode={ode}
+                          showOde={showOde}
+                        />
                       ) : (
                         <div className="time-chart-empty">
                           <Microscope size={22} />
                           <p>
-                            Нажми «Запустить», чтобы получить Gillespie-трассу и график
-                            концентраций видов во времени. Скорости берутся из{" "}
+                            Нажми «Запустить», чтобы получить Gillespie-трассу, ODE-траекторию
+                            RK4 и график концентраций видов во времени. Скорости берутся из{" "}
                             <code>rate = r</code> реакций.
                           </p>
                         </div>

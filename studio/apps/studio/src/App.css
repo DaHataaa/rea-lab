@@ -2809,3 +2809,23 @@ kbd {
   color: #6d8299;
   font-size: 8.5px;
 }
+
+.ode-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 7px;
+  border-radius: 6px;
+  border: 1px solid #273b51;
+  background: #0e1823;
+  color: #9fb5cc;
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+}
+
+.ode-toggle input {
+  accent-color: #4cc9f0;
+  margin: 0;
+}

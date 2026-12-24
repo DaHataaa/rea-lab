@@ -48,11 +48,13 @@ Cytoscape, с реальным разбором `.rea`, графом модел�
 - **Новая модель из шаблона**: кнопка `+` в браузере или `Ctrl/Cmd+N` —
   выбор имени и шаблона (`switch`, `threshold`, `inhibitor`, `blank`), файл
   создаётся в `solutions/` и сразу открывается.
-- **Time Lab 2.0**: Rust-движок запускает Gillespie-симуляцию (комбинаторные
-  propensity, `rate`, `unless`/`when`, seed, временные метки) и возвращает
-  структурированную трассу; Studio строит интерактивный **ECharts-график**
-  концентраций видов во времени, показывает события (шаг/реакция/состояние/время),
-  скорости, badges `events / t / deadlock|steps limit / seed`.
+- **Time Lab 3.0**: Rust-движок запускает Gillespie-симуляцию (комбинаторные
+  propensity, `rate`, `unless`/`when`, seed, временные метки) **и**
+  детерминированный mass-action ODE (RK4) на том же горизонте; Studio строит
+  интерактивный **ECharts-график** концентраций видов во времени — твёрдые
+  step-lines Гиллеспи + пунктирные ODE-кривые (переключатель ODE), панель
+  событий (шаг/реакция/состояние/время), скорости, badges
+  `events / t / deadlock|steps limit / seed / ODE RK4`.
 - **State Space Explorer**: Rust-движок `rea-engine` полностью разбирает модель
   (виды, несколько `init`, sweep, `reaction`, `unless`, `when`) и выполняет BFS;
   вкладка показывает интерактивный граф состояний (Cytoscape), выбранное
@@ -67,8 +69,8 @@ Cytoscape, с реальным разбором `.rea`, графом модел�
 - **`rea-lean-bridge`**: мост к Lean/lake и Python-эталону с фиксацией времени,
   stdout/stderr и стабильными относительными путями в сгенерированных Lean-файлах.
 - **State Space Explorer** (BFS, witness-пути/циклы) и **Time Lab**
-  (структурированная Gillespie-симуляция в Rust + ECharts-график) уже работают;
-  следующие итерации добавят CTMC/ODE-траектории, фазовые портреты и
+  (Gillespie + ODE RK4 в Rust, ECharts-график сравнения) уже работают;
+  следующие итерации добавят фазовые портреты, стохастические ансамбли и
   SCC-разбиение.
 
 ## Структура
@@ -156,10 +158,10 @@ cargo run -p rea-lsp          # LSP-сервер (stdio)
 Проверенный результат на этой машине:
 
 - `pnpm build` — успешно, `dist/` собирается;
-- `cargo test --workspace` - 27 тестов Rust (engine unit + 42-модельный integration,
-  Gillespie-симуляция, bridge, LSP, updater, Tauri-команды, включая реальный
-  Lean build, `certify_model`, `explore_state_space`, `simulate_trace`
-  и шаблоны новых моделей; 1 сетевой тест ignored);
+- `cargo test --workspace` - 30 тестов Rust (engine unit + 42-модельный integration,
+  Gillespie + ODE RK4, bridge, LSP, updater, Tauri-команды, включая реальный
+  Lean build, `certify_model`, `explore_state_space`, `simulate_trace`,
+  `simulate_ode` и шаблоны новых моделей; 1 сетевой тест ignored);
 - `pnpm tauri build --debug --no-bundle` — собран `D:\rea-target\debug\studio.exe`;
 - приложение запускается и остаётся работать (проверено запуском на 6 секунд);
 - `rea-updater` живой тест GitHub Releases API - `latest_version=0.8.0`,
@@ -167,16 +169,16 @@ cargo run -p rea-lsp          # LSP-сервер (stdio)
 - `cargo test --workspace` покрывает engine, bridge, LSP, updater и Tauri-команды
   (включая `verify_model("examples/switch.rea")` и `run_simulation_preview`).
 
-## Релиз 0.13.0
+## Релиз 0.14.0
 
 Актуальный упакованный релиз опубликован на GitHub:
-**https://github.com/DaHataaa/rea-lab/releases/tag/v0.13.0**
+**https://github.com/DaHataaa/rea-lab/releases/tag/v0.14.0**
 
 Артефакты Windows x64:
 
-- `ReaStudio_0.13.0_x64_en-US.msi` — MSI-установщик (system-wide);
-- `ReaStudio_0.13.0_x64-setup.exe` — NSIS `perMachine` (установка в `Program Files`, требует UAC/администратора; используется для обновления в один клик);
-- `ReaStudio_0.13.0_windows_x64_portable.zip` — portable `ReaStudio.exe` + README.
+- `ReaStudio_0.14.0_x64_en-US.msi` — MSI-установщик (system-wide);
+- `ReaStudio_0.14.0_x64-setup.exe` — NSIS `perMachine` (установка в `Program Files`, требует UAC/администратора; используется для обновления в один клик);
+- `ReaStudio_0.14.0_windows_x64_portable.zip` — portable `ReaStudio.exe` + README.
 
 > Установщики `perMachine` ставят приложение в `Program Files`; при установке и
 > одно-кликовом обновлении Windows запросит права администратора (UAC).

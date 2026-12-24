@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.14.0 — 2026-12-24
+
+- **ODE + Gillespie comparison в Time Lab**: Rust-движок `rea-engine` получил
+  детерминированный mass-action ODE-интегратор (RK4) с учётом `rate`,
+  `unless`/`when`, структурированный `OdeResult`/`OdePoint` и Tauri-команду
+  `simulate_ode`.
+- В Time Lab при запуске симуляции автоматически считается ODE-траектория на
+  горизонте `max(2, 1.15·t_Gillespie)` и рисуется пунктиром поверх
+  стохастических step-lines; добавлен переключатель **ODE**, badge `ODE RK4`,
+  подсказки и масштабирование.
+- Rust-тесты: сохранение массы в ODE, детерминированность, распад
+  необратимой реакции, Tauri-команда `simulate_ode`.
+- Version bump 0.14.0, docs, packaged release.
+
 ## 0.13.0 — 2026-12-24
 
 - **Time Lab 2.0 — наглядная визуализация**: Rust-движок `rea-engine` теперь

@@ -1,9 +1,11 @@
 import { useEffect, useRef } from "react";
 import * as echarts from "echarts";
-import type { SimulationResult } from "@rea/protocol";
+import type { OdeResult, SimulationResult } from "@rea/protocol";
 
 interface SimulationChartProps {
   simulation: SimulationResult;
+  ode: OdeResult | null;
+  showOde: boolean;
 }
 
 const PALETTE = [
@@ -17,8 +19,12 @@ const PALETTE = [
   "#f97316",
 ];
 
-/** Interactive species-vs-time chart for a Gillespie simulation trace. */
-export function SimulationChart({ simulation }: SimulationChartProps) {
+/** Interactive species-vs-time chart for Gillespie + deterministic ODE traces. */
+export function SimulationChart({
+  simulation,
+  ode,
+  showOde,
+}: SimulationChartProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -26,10 +32,10 @@ export function SimulationChart({ simulation }: SimulationChartProps) {
     if (!container) return;
     const chart = echarts.init(container, undefined, { renderer: "canvas" });
     const compact = simulation.trace.length <= 60;
-    const series = simulation.species.map((name, idx) => ({
+    const series: Array<Record<string, unknown>> = simulation.species.map((name, idx) => ({
       name,
-      type: "line" as const,
-      step: "end" as const,
+      type: "line",
+      step: "end",
       showSymbol: compact,
       symbolSize: 4,
       connectNulls: true,
@@ -41,6 +47,29 @@ export function SimulationChart({ simulation }: SimulationChartProps) {
       itemStyle: { color: PALETTE[idx % PALETTE.length] },
       emphasis: { focus: "series" as const },
     }));
+    if (showOde && ode) {
+      ode.species.forEach((name, idx) => {
+        series.push({
+          name: `${name} · ODE`,
+          type: "line",
+          step: false,
+          showSymbol: false,
+          connectNulls: true,
+          data: ode.trace.map((point) => [
+            Number(point.time.toFixed(6)),
+            Number((point.state[idx] ?? 0).toFixed(6)),
+          ]),
+          lineStyle: {
+            width: 1.6,
+            type: "dashed",
+            color: PALETTE[idx % PALETTE.length],
+            opacity: 0.9,
+          },
+          itemStyle: { color: PALETTE[idx % PALETTE.length] },
+          emphasis: { focus: "series" as const },
+        });
+      });
+    }
     chart.setOption({
       backgroundColor: "transparent",
       animationDuration: 260,
@@ -87,7 +116,7 @@ export function SimulationChart({ simulation }: SimulationChartProps) {
       window.removeEventListener("resize", resize);
       chart.dispose();
     };
-  }, [simulation]);
+  }, [simulation, ode, showOde]);
 
   return <div ref={containerRef} className="sim-chart" />;
 }

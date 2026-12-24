@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use rea_engine::{ParseResult, SimulationResult, StateSpaceResult};
+use rea_engine::{OdeResult, ParseResult, SimulationResult, StateSpaceResult};
 use rea_lean_bridge::{AxiomAuditResult, CheckCertResult, VerifyResult};
 use rea_updater::{DownloadResult, InstallNowResult, UpdateInfo};
 use serde::{Deserialize, Serialize};
@@ -259,6 +259,21 @@ async fn simulate_trace(
 }
 
 #[tauri::command]
+async fn simulate_ode(
+    source: String,
+    total_time: Option<f64>,
+    points: Option<u32>,
+) -> Result<OdeResult, String> {
+    let total_time = total_time.unwrap_or(10.0);
+    let points = points.unwrap_or(160) as usize;
+    tauri::async_runtime::spawn_blocking(move || {
+        rea_engine::simulate_ode(&source, total_time, points)
+    })
+    .await
+    .map_err(|e| format!("ode task failed: {e}"))?
+}
+
+#[tauri::command]
 fn run_simulation_preview(path: String, steps: u32, seed: Option<u32>) -> Result<String, String> {
     let root = root();
     let target = Path::new(&path);
@@ -399,6 +414,18 @@ mod tests {
         assert!(sim.total_time > 0.0);
         assert_eq!(sim.species.len(), 2);
     }
+
+    #[test]
+    fn structured_ode_trace_works() {
+        let source = read_model("examples/switch.rea".into()).unwrap();
+        let ode = tauri::async_runtime::block_on(simulate_ode(source, Some(2.0), Some(40)))
+            .expect("simulate_ode should work");
+        assert_eq!(ode.trace.len(), 41);
+        assert_eq!(ode.method, "RK4");
+        let last = ode.trace.last().unwrap();
+        let total: f64 = last.state.iter().sum();
+        assert!((total - 1.0).abs() < 1e-6);
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -423,6 +450,7 @@ pub fn run() {
             create_model,
             explore_state_space,
             simulate_trace,
+            simulate_ode,
             run_simulation_preview
         ])
         .run(tauri::generate_context!())
