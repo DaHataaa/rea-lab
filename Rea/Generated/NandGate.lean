@@ -96,15 +96,10 @@ theorem can_fire_fire_tt :
     ∃ x : State 8, N.Reachable x0 x ∧ N.enabled x (0 : Fin 6) :=
   ⟨st [1, 0, 1, 0, 0, 0, 0, 0], N.runTrace_sound trace_fire_tt trace_fire_tt_ok, by decide⟩
 
-/-- Замкнутое надмножество достижимых состояний (3 шт.). -/
-def C_dead_tf : List (State 8) :=
-  [
-    st [1, 0, 1, 0, 0, 0, 0, 0],
-    st [0, 0, 0, 0, 1, 0, 0, 0],
-    st [0, 0, 0, 0, 0, 0, 0, 1]
-  ]
+/-- Замкнутое множество: псевдоним C_dead_tf = C_at_most_one_out (3 состояний). -/
+def C_dead_tf : List (State 8) := C_at_most_one_out
 
-theorem closed_dead_tf : N.Closed C_dead_tf := by decide
+theorem closed_dead_tf : N.Closed C_dead_tf := closed_at_most_one_out
 
 /-- Реакция and_tf никогда не включена ни в одном достижимом состоянии. -/
 theorem dead_reaction_dead_tf (x : State 8) (hx : N.Reachable x0 x) :
@@ -124,15 +119,10 @@ theorem trace_z_false_ok : N.runTrace x0 trace_z_false = some (st [0, 0, 0, 0, 0
 theorem reachable_z_false : N.Reachable x0 (st [0, 0, 0, 0, 0, 0, 0, 1]) :=
   N.runTrace_sound trace_z_false trace_z_false_ok
 
-/-- Замкнутое надмножество достижимых состояний (3 шт.). -/
-def C_finish : List (State 8) :=
-  [
-    st [1, 0, 1, 0, 0, 0, 0, 0],
-    st [0, 0, 0, 0, 1, 0, 0, 0],
-    st [0, 0, 0, 0, 0, 0, 0, 1]
-  ]
+/-- Замкнутое множество: псевдоним C_finish = C_at_most_one_out (3 состояний). -/
+def C_finish : List (State 8) := C_at_most_one_out
 
-theorem closed_finish : N.Closed C_finish := by decide
+theorem closed_finish : N.Closed C_finish := closed_at_most_one_out
 
 theorem unique_finish : ∀ x, x ∈ C_finish → (¬ ∃ r : Fin 6, N.enabled x r) → x = st [0, 0, 0, 0, 0, 0, 0, 1] := by decide
 
@@ -140,15 +130,10 @@ theorem unique_deadlock_finish (x : State 8) (hx : N.Reachable x0 x)
     (hd : ¬ ∃ r : Fin 6, N.enabled x r) : x = st [0, 0, 0, 0, 0, 0, 0, 1] :=
   N.deadlock_unique_of_closed C_finish closed_finish (by decide) unique_finish hx hd
 
-/-- Замкнутое надмножество достижимых состояний (3 шт.). -/
-def C_states : List (State 8) :=
-  [
-    st [1, 0, 1, 0, 0, 0, 0, 0],
-    st [0, 0, 0, 0, 1, 0, 0, 0],
-    st [0, 0, 0, 0, 0, 0, 0, 1]
-  ]
+/-- Замкнутое множество: псевдоним C_states = C_at_most_one_out (3 состояний). -/
+def C_states : List (State 8) := C_at_most_one_out
 
-theorem closed_states : N.Closed C_states := by decide
+theorem closed_states : N.Closed C_states := closed_at_most_one_out
 
 theorem explore_states (x : State 8) (hx : N.Reachable x0 x) :
     x ∈ C_states :=

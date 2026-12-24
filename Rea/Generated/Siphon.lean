@@ -81,15 +81,10 @@ theorem can_fire_fire_r1 :
     ∃ x : State 3, N.Reachable x0 x ∧ N.enabled x (0 : Fin 2) :=
   ⟨st [2, 0, 0], N.runTrace_sound trace_fire_r1 trace_fire_r1_ok, by decide⟩
 
-/-- Замкнутое надмножество достижимых состояний (3 шт.). -/
-def C_dead_r2 : List (State 3) :=
-  [
-    st [2, 0, 0],
-    st [1, 1, 0],
-    st [0, 2, 0]
-  ]
+/-- Замкнутое множество: псевдоним C_dead_r2 = C_no_contaminant (3 состояний). -/
+def C_dead_r2 : List (State 3) := C_no_contaminant
 
-theorem closed_dead_r2 : N.Closed C_dead_r2 := by decide
+theorem closed_dead_r2 : N.Closed C_dead_r2 := closed_no_contaminant
 
 /-- Реакция r2 никогда не включена ни в одном достижимом состоянии. -/
 theorem dead_reaction_dead_r2 (x : State 3) (hx : N.Reachable x0 x) :
@@ -101,15 +96,10 @@ theorem dead_reaction_dead_r2 (x : State 3) (hx : N.Reachable x0 x) :
 theorem unreachable_contaminated : ¬ N.Reachable x0 (st [1, 0, 1]) :=
   N.not_reachable_of_siphon (mask [false, false, true]) (by decide) (by decide) (by decide)
 
-/-- Замкнутое надмножество достижимых состояний (3 шт.). -/
-def C_finish : List (State 3) :=
-  [
-    st [2, 0, 0],
-    st [1, 1, 0],
-    st [0, 2, 0]
-  ]
+/-- Замкнутое множество: псевдоним C_finish = C_no_contaminant (3 состояний). -/
+def C_finish : List (State 3) := C_no_contaminant
 
-theorem closed_finish : N.Closed C_finish := by decide
+theorem closed_finish : N.Closed C_finish := closed_no_contaminant
 
 theorem unique_finish : ∀ x, x ∈ C_finish → (¬ ∃ r : Fin 2, N.enabled x r) → x = st [0, 2, 0] := by decide
 

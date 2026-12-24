@@ -132,47 +132,10 @@ theorem always_always1 (x : State 4) (hx : N.Reachable x0 x) :
   N.safe_of_closed C_always1 closed_always1 (by decide)
     (fun y => (N.lin (coef [1, 0, 0, 0]) y ≤ (N.lin (coef [0, 0, 0, 0]) y + (4)))) (by decide) hx
 
-/-- Замкнутое надмножество достижимых состояний (35 шт.). -/
-def C_always2 : List (State 4) :=
-  [
-    st [4, 0, 0, 0],
-    st [3, 1, 0, 0],
-    st [3, 0, 0, 1],
-    st [2, 2, 0, 0],
-    st [2, 1, 0, 1],
-    st [3, 0, 1, 0],
-    st [2, 0, 0, 2],
-    st [1, 3, 0, 0],
-    st [1, 2, 0, 1],
-    st [2, 1, 1, 0],
-    st [1, 1, 0, 2],
-    st [2, 0, 1, 1],
-    st [1, 0, 0, 3],
-    st [0, 4, 0, 0],
-    st [0, 3, 0, 1],
-    st [1, 2, 1, 0],
-    st [0, 2, 0, 2],
-    st [1, 1, 1, 1],
-    st [2, 0, 2, 0],
-    st [0, 1, 0, 3],
-    st [1, 0, 1, 2],
-    st [0, 0, 0, 4],
-    st [0, 3, 1, 0],
-    st [0, 2, 1, 1],
-    st [1, 1, 2, 0],
-    st [0, 1, 1, 2],
-    st [1, 0, 2, 1],
-    st [0, 0, 1, 3],
-    st [0, 2, 2, 0],
-    st [0, 1, 2, 1],
-    st [1, 0, 3, 0],
-    st [0, 0, 2, 2],
-    st [0, 1, 3, 0],
-    st [0, 0, 3, 1],
-    st [0, 0, 4, 0]
-  ]
+/-- Замкнутое множество: псевдоним C_always2 = C_always1 (35 состояний). -/
+def C_always2 : List (State 4) := C_always1
 
-theorem closed_always2 : N.Closed C_always2 := by decide
+theorem closed_always2 : N.Closed C_always2 := closed_always1
 
 theorem always_always2 (x : State 4) (hx : N.Reachable x0 x) :
     (¬ (N.lin (coef [1, 0, 0, 0]) x > (N.lin (coef [0, 0, 0, 0]) x + (4)))) :=
@@ -199,47 +162,10 @@ theorem reachable_reach1 : N.Reachable x0 (st [0, 0, 4, 0]) :=
 theorem unreachable_unreach1 : ¬ N.Reachable x0 (st [0, 0, 0, 0]) :=
   N.not_reachable_of_lin_ne (coef [1, 1, 1, 1]) x0 (st [0, 0, 0, 0]) (by decide) (by decide)
 
-/-- Замкнутое надмножество достижимых состояний (35 шт.). -/
-def C_dlfree : List (State 4) :=
-  [
-    st [4, 0, 0, 0],
-    st [3, 1, 0, 0],
-    st [3, 0, 0, 1],
-    st [2, 2, 0, 0],
-    st [2, 1, 0, 1],
-    st [3, 0, 1, 0],
-    st [2, 0, 0, 2],
-    st [1, 3, 0, 0],
-    st [1, 2, 0, 1],
-    st [2, 1, 1, 0],
-    st [1, 1, 0, 2],
-    st [2, 0, 1, 1],
-    st [1, 0, 0, 3],
-    st [0, 4, 0, 0],
-    st [0, 3, 0, 1],
-    st [1, 2, 1, 0],
-    st [0, 2, 0, 2],
-    st [1, 1, 1, 1],
-    st [2, 0, 2, 0],
-    st [0, 1, 0, 3],
-    st [1, 0, 1, 2],
-    st [0, 0, 0, 4],
-    st [0, 3, 1, 0],
-    st [0, 2, 1, 1],
-    st [1, 1, 2, 0],
-    st [0, 1, 1, 2],
-    st [1, 0, 2, 1],
-    st [0, 0, 1, 3],
-    st [0, 2, 2, 0],
-    st [0, 1, 2, 1],
-    st [1, 0, 3, 0],
-    st [0, 0, 2, 2],
-    st [0, 1, 3, 0],
-    st [0, 0, 3, 1],
-    st [0, 0, 4, 0]
-  ]
+/-- Замкнутое множество: псевдоним C_dlfree = C_always1 (35 состояний). -/
+def C_dlfree : List (State 4) := C_always1
 
-theorem closed_dlfree : N.Closed C_dlfree := by decide
+theorem closed_dlfree : N.Closed C_dlfree := closed_always1
 
 theorem live_dlfree : ∀ x, x ∈ C_dlfree → ∃ r : Fin 9, N.enabled x r := by decide
 
@@ -256,47 +182,10 @@ theorem can_fire_canfire1 :
     ∃ x : State 4, N.Reachable x0 x ∧ N.enabled x (0 : Fin 9) :=
   ⟨st [4, 0, 0, 0], N.runTrace_sound trace_canfire1 trace_canfire1_ok, by decide⟩
 
-/-- Замкнутое надмножество достижимых состояний (35 шт.). -/
-def C_explore : List (State 4) :=
-  [
-    st [4, 0, 0, 0],
-    st [3, 1, 0, 0],
-    st [3, 0, 0, 1],
-    st [2, 2, 0, 0],
-    st [2, 1, 0, 1],
-    st [3, 0, 1, 0],
-    st [2, 0, 0, 2],
-    st [1, 3, 0, 0],
-    st [1, 2, 0, 1],
-    st [2, 1, 1, 0],
-    st [1, 1, 0, 2],
-    st [2, 0, 1, 1],
-    st [1, 0, 0, 3],
-    st [0, 4, 0, 0],
-    st [0, 3, 0, 1],
-    st [1, 2, 1, 0],
-    st [0, 2, 0, 2],
-    st [1, 1, 1, 1],
-    st [2, 0, 2, 0],
-    st [0, 1, 0, 3],
-    st [1, 0, 1, 2],
-    st [0, 0, 0, 4],
-    st [0, 3, 1, 0],
-    st [0, 2, 1, 1],
-    st [1, 1, 2, 0],
-    st [0, 1, 1, 2],
-    st [1, 0, 2, 1],
-    st [0, 0, 1, 3],
-    st [0, 2, 2, 0],
-    st [0, 1, 2, 1],
-    st [1, 0, 3, 0],
-    st [0, 0, 2, 2],
-    st [0, 1, 3, 0],
-    st [0, 0, 3, 1],
-    st [0, 0, 4, 0]
-  ]
+/-- Замкнутое множество: псевдоним C_explore = C_always1 (35 состояний). -/
+def C_explore : List (State 4) := C_always1
 
-theorem closed_explore : N.Closed C_explore := by decide
+theorem closed_explore : N.Closed C_explore := closed_always1
 
 theorem explore_explore (x : State 4) (hx : N.Reachable x0 x) :
     x ∈ C_explore :=

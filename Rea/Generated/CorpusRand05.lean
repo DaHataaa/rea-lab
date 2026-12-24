@@ -85,15 +85,10 @@ theorem always_always1 (x : State 2) (hx : N.Reachable x0 x) :
   N.safe_of_closed C_always1 closed_always1 (by decide)
     (fun y => (N.lin (coef [1, 0]) y ≤ (N.lin (coef [0, 0]) y + (2)))) (by decide) hx
 
-/-- Замкнутое надмножество достижимых состояний (3 шт.). -/
-def C_always2 : List (State 2) :=
-  [
-    st [2, 0],
-    st [1, 1],
-    st [0, 2]
-  ]
+/-- Замкнутое множество: псевдоним C_always2 = C_always1 (3 состояний). -/
+def C_always2 : List (State 2) := C_always1
 
-theorem closed_always2 : N.Closed C_always2 := by decide
+theorem closed_always2 : N.Closed C_always2 := closed_always1
 
 theorem always_always2 (x : State 2) (hx : N.Reachable x0 x) :
     (¬ (N.lin (coef [1, 0]) x > (N.lin (coef [0, 0]) x + (2)))) :=
@@ -120,15 +115,10 @@ theorem reachable_reach1 : N.Reachable x0 (st [0, 2]) :=
 theorem unreachable_unreach1 : ¬ N.Reachable x0 (st [0, 0]) :=
   N.not_reachable_of_lin_ne (coef [1, 1]) x0 (st [0, 0]) (by decide) (by decide)
 
-/-- Замкнутое надмножество достижимых состояний (3 шт.). -/
-def C_uniq : List (State 2) :=
-  [
-    st [2, 0],
-    st [1, 1],
-    st [0, 2]
-  ]
+/-- Замкнутое множество: псевдоним C_uniq = C_always1 (3 состояний). -/
+def C_uniq : List (State 2) := C_always1
 
-theorem closed_uniq : N.Closed C_uniq := by decide
+theorem closed_uniq : N.Closed C_uniq := closed_always1
 
 theorem unique_uniq : ∀ x, x ∈ C_uniq → (¬ ∃ r : Fin 2, N.enabled x r) → x = st [0, 2] := by decide
 
@@ -145,15 +135,10 @@ theorem can_fire_canfire1 :
     ∃ x : State 2, N.Reachable x0 x ∧ N.enabled x (0 : Fin 2) :=
   ⟨st [2, 0], N.runTrace_sound trace_canfire1 trace_canfire1_ok, by decide⟩
 
-/-- Замкнутое надмножество достижимых состояний (3 шт.). -/
-def C_explore : List (State 2) :=
-  [
-    st [2, 0],
-    st [1, 1],
-    st [0, 2]
-  ]
+/-- Замкнутое множество: псевдоним C_explore = C_always1 (3 состояний). -/
+def C_explore : List (State 2) := C_always1
 
-theorem closed_explore : N.Closed C_explore := by decide
+theorem closed_explore : N.Closed C_explore := closed_always1
 
 theorem explore_explore (x : State 2) (hx : N.Reachable x0 x) :
     x ∈ C_explore :=

@@ -73,33 +73,10 @@ theorem always_at_most_five (x : State 3) (hx : N.Reachable x0 x) :
   N.safe_of_closed C_at_most_five closed_at_most_five (by decide)
     (fun y => (N.lin (coef [1, 1, 0]) y ≤ (N.lin (coef [0, 0, 0]) y + (5)))) (by decide) hx
 
-/-- Замкнутое надмножество достижимых состояний (21 шт.). -/
-def C_states : List (State 3) :=
-  [
-    st [3, 2, 0],
-    st [2, 1, 2],
-    st [1, 0, 4],
-    st [3, 1, 1],
-    st [2, 2, 1],
-    st [2, 0, 3],
-    st [4, 1, 0],
-    st [1, 1, 3],
-    st [2, 3, 0],
-    st [3, 0, 2],
-    st [0, 0, 5],
-    st [1, 2, 2],
-    st [4, 0, 1],
-    st [0, 1, 4],
-    st [1, 3, 1],
-    st [5, 0, 0],
-    st [0, 2, 3],
-    st [1, 4, 0],
-    st [0, 3, 2],
-    st [0, 4, 1],
-    st [0, 5, 0]
-  ]
+/-- Замкнутое множество: псевдоним C_states = C_at_most_five (21 состояний). -/
+def C_states : List (State 3) := C_at_most_five
 
-theorem closed_states : N.Closed C_states := by decide
+theorem closed_states : N.Closed C_states := closed_at_most_five
 
 theorem explore_states (x : State 3) (hx : N.Reachable x0 x) :
     x ∈ C_states :=

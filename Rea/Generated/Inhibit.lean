@@ -58,54 +58,30 @@ theorem always_bound_sum (x : State 3) (hx : N.Reachable x0 x) :
   N.safe_of_closed C_bound_sum closed_bound_sum (by decide)
     (fun y => (N.lin (coef [0, 1, 1]) y ≤ (N.lin (coef [0, 0, 0]) y + (2)))) (by decide) hx
 
-/-- Замкнутое надмножество достижимых состояний (6 шт.). -/
-def C_inhibitor_condition : List (State 3) :=
-  [
-    st [2, 0, 0],
-    st [1, 1, 0],
-    st [1, 0, 1],
-    st [0, 2, 0],
-    st [0, 1, 1],
-    st [0, 0, 2]
-  ]
+/-- Замкнутое множество: псевдоним C_inhibitor_condition = C_bound_sum (6 состояний). -/
+def C_inhibitor_condition : List (State 3) := C_bound_sum
 
-theorem closed_inhibitor_condition : N.Closed C_inhibitor_condition := by decide
+theorem closed_inhibitor_condition : N.Closed C_inhibitor_condition := closed_bound_sum
 
 theorem always_inhibitor_condition (x : State 3) (hx : N.Reachable x0 x) :
     ((N.lin (coef [0, 0, 1]) x = (N.lin (coef [0, 0, 0]) x + (2))) → ((N.lin (coef [1, 0, 0]) x = N.lin (coef [0, 0, 0]) x) ∧ (N.lin (coef [0, 1, 0]) x = N.lin (coef [0, 0, 0]) x))) :=
   N.safe_of_closed C_inhibitor_condition closed_inhibitor_condition (by decide)
     (fun y => ((N.lin (coef [0, 0, 1]) y = (N.lin (coef [0, 0, 0]) y + (2))) → ((N.lin (coef [1, 0, 0]) y = N.lin (coef [0, 0, 0]) y) ∧ (N.lin (coef [0, 1, 0]) y = N.lin (coef [0, 0, 0]) y)))) (by decide) hx
 
-/-- Замкнутое надмножество достижимых состояний (6 шт.). -/
-def C_after_b_full : List (State 3) :=
-  [
-    st [2, 0, 0],
-    st [1, 1, 0],
-    st [1, 0, 1],
-    st [0, 2, 0],
-    st [0, 1, 1],
-    st [0, 0, 2]
-  ]
+/-- Замкнутое множество: псевдоним C_after_b_full = C_bound_sum (6 состояний). -/
+def C_after_b_full : List (State 3) := C_bound_sum
 
-theorem closed_after_b_full : N.Closed C_after_b_full := by decide
+theorem closed_after_b_full : N.Closed C_after_b_full := closed_bound_sum
 
 theorem always_after_b_full (x : State 3) (hx : N.Reachable x0 x) :
     ((N.lin (coef [0, 1, 0]) x ≥ (N.lin (coef [0, 0, 0]) x + (2))) → (N.lin (coef [0, 0, 1]) x = N.lin (coef [0, 0, 0]) x)) :=
   N.safe_of_closed C_after_b_full closed_after_b_full (by decide)
     (fun y => ((N.lin (coef [0, 1, 0]) y ≥ (N.lin (coef [0, 0, 0]) y + (2))) → (N.lin (coef [0, 0, 1]) y = N.lin (coef [0, 0, 0]) y))) (by decide) hx
 
-/-- Замкнутое надмножество достижимых состояний (6 шт.). -/
-def C_while_a_left : List (State 3) :=
-  [
-    st [2, 0, 0],
-    st [1, 1, 0],
-    st [1, 0, 1],
-    st [0, 2, 0],
-    st [0, 1, 1],
-    st [0, 0, 2]
-  ]
+/-- Замкнутое множество: псевдоним C_while_a_left = C_bound_sum (6 состояний). -/
+def C_while_a_left : List (State 3) := C_bound_sum
 
-theorem closed_while_a_left : N.Closed C_while_a_left := by decide
+theorem closed_while_a_left : N.Closed C_while_a_left := closed_bound_sum
 
 theorem always_while_a_left (x : State 3) (hx : N.Reachable x0 x) :
     ((N.lin (coef [1, 0, 0]) x ≥ (N.lin (coef [0, 0, 0]) x + (1))) → (N.lin (coef [0, 1, 1]) x ≤ (N.lin (coef [0, 0, 0]) x + (1)))) :=
@@ -128,18 +104,10 @@ theorem trace_i_possible_ok : N.runTrace x0 trace_i_possible = some (st [1, 0, 1
 theorem reachable_if_i_possible : ∃ x : State 3, N.Reachable x0 x ∧ (N.lin (coef [0, 0, 1]) x ≥ (N.lin (coef [0, 0, 0]) x + (1))) :=
   ⟨st [1, 0, 1], N.runTrace_sound trace_i_possible trace_i_possible_ok, by decide⟩
 
-/-- Замкнутое надмножество достижимых состояний (6 шт.). -/
-def C_impossible : List (State 3) :=
-  [
-    st [2, 0, 0],
-    st [1, 1, 0],
-    st [1, 0, 1],
-    st [0, 2, 0],
-    st [0, 1, 1],
-    st [0, 0, 2]
-  ]
+/-- Замкнутое множество: псевдоним C_impossible = C_bound_sum (6 состояний). -/
+def C_impossible : List (State 3) := C_bound_sum
 
-theorem closed_impossible : N.Closed C_impossible := by decide
+theorem closed_impossible : N.Closed C_impossible := closed_bound_sum
 
 theorem unreachable_if_impossible :
     ¬ ∃ x : State 3, N.Reachable x0 x ∧ ((N.lin (coef [0, 1, 0]) x ≥ (N.lin (coef [0, 0, 0]) x + (2))) ∧ (N.lin (coef [0, 0, 1]) x ≥ (N.lin (coef [0, 0, 0]) x + (1)))) := by
@@ -150,18 +118,10 @@ theorem unreachable_if_impossible :
 /-- Сходимость к условию (A = 0 and B + I = 2): потенциал A убывает. -/
 theorem isRanking_drying : N.IsRanking (st [1, 0, 0]) 1 := by decide
 
-/-- Замкнутое надмножество достижимых состояний (6 шт.). -/
-def C_drying : List (State 3) :=
-  [
-    st [2, 0, 0],
-    st [1, 1, 0],
-    st [1, 0, 1],
-    st [0, 2, 0],
-    st [0, 1, 1],
-    st [0, 0, 2]
-  ]
+/-- Замкнутое множество: псевдоним C_drying = C_bound_sum (6 состояний). -/
+def C_drying : List (State 3) := C_bound_sum
 
-theorem closed_drying : N.Closed C_drying := by decide
+theorem closed_drying : N.Closed C_drying := closed_bound_sum
 
 theorem terminal_drying : ∀ x, x ∈ C_drying → (¬ ∃ r : Fin 2, N.enabled x r) → ((N.lin (coef [1, 0, 0]) x = N.lin (coef [0, 0, 0]) x) ∧ (N.lin (coef [0, 1, 1]) x = (N.lin (coef [0, 0, 0]) x + (2)))) := by decide
 
@@ -173,18 +133,10 @@ theorem converge_drying :
    fun x hx hd => terminal_drying x
      (N.mem_of_reachable_of_closed C_drying closed_drying (by decide) hx) hd⟩
 
-/-- Замкнутое надмножество достижимых состояний (6 шт.). -/
-def C_complete : List (State 3) :=
-  [
-    st [2, 0, 0],
-    st [1, 1, 0],
-    st [1, 0, 1],
-    st [0, 2, 0],
-    st [0, 1, 1],
-    st [0, 0, 2]
-  ]
+/-- Замкнутое множество: псевдоним C_complete = C_bound_sum (6 состояний). -/
+def C_complete : List (State 3) := C_bound_sum
 
-theorem closed_complete : N.Closed C_complete := by decide
+theorem closed_complete : N.Closed C_complete := closed_bound_sum
 
 /-- Вне цели B + I = 2 потенциал A строго убывает. -/
 theorem isInevitableRank_complete :
@@ -238,18 +190,10 @@ theorem leads_to_advance (x : State 3) (hx : N.Reachable x0 x)
       refine ⟨y, N.runTrace_sound _ hrun, ?_⟩
       exact of_decide_eq_true (by simpa [hrun] using hh)
 
-/-- Замкнутое надмножество достижимых состояний (6 шт.). -/
-def C_states : List (State 3) :=
-  [
-    st [2, 0, 0],
-    st [1, 1, 0],
-    st [1, 0, 1],
-    st [0, 2, 0],
-    st [0, 1, 1],
-    st [0, 0, 2]
-  ]
+/-- Замкнутое множество: псевдоним C_states = C_bound_sum (6 состояний). -/
+def C_states : List (State 3) := C_bound_sum
 
-theorem closed_states : N.Closed C_states := by decide
+theorem closed_states : N.Closed C_states := closed_bound_sum
 
 theorem explore_states (x : State 3) (hx : N.Reachable x0 x) :
     x ∈ C_states :=

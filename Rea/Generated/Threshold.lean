@@ -62,30 +62,20 @@ theorem always_c_le_two (x : State 3) (hx : N.Reachable x0 x) :
   N.safe_of_closed C_c_le_two closed_c_le_two (by decide)
     (fun y => (N.lin (coef [0, 0, 1]) y ≤ (N.lin (coef [0, 0, 0]) y + (2)))) (by decide) hx
 
-/-- Замкнутое надмножество достижимых состояний (3 шт.). -/
-def C_c_two_implies_b_two : List (State 3) :=
-  [
-    st [3, 0, 0],
-    st [2, 1, 1],
-    st [1, 2, 2]
-  ]
+/-- Замкнутое множество: псевдоним C_c_two_implies_b_two = C_c_le_two (3 состояний). -/
+def C_c_two_implies_b_two : List (State 3) := C_c_le_two
 
-theorem closed_c_two_implies_b_two : N.Closed C_c_two_implies_b_two := by decide
+theorem closed_c_two_implies_b_two : N.Closed C_c_two_implies_b_two := closed_c_le_two
 
 theorem always_c_two_implies_b_two (x : State 3) (hx : N.Reachable x0 x) :
     ((N.lin (coef [0, 0, 1]) x = (N.lin (coef [0, 0, 0]) x + (2))) → (N.lin (coef [0, 1, 0]) x = (N.lin (coef [0, 0, 0]) x + (2)))) :=
   N.safe_of_closed C_c_two_implies_b_two closed_c_two_implies_b_two (by decide)
     (fun y => ((N.lin (coef [0, 0, 1]) y = (N.lin (coef [0, 0, 0]) y + (2))) → (N.lin (coef [0, 1, 0]) y = (N.lin (coef [0, 0, 0]) y + (2))))) (by decide) hx
 
-/-- Замкнутое надмножество достижимых состояний (3 шт.). -/
-def C_a_le_three : List (State 3) :=
-  [
-    st [3, 0, 0],
-    st [2, 1, 1],
-    st [1, 2, 2]
-  ]
+/-- Замкнутое множество: псевдоним C_a_le_three = C_c_le_two (3 состояний). -/
+def C_a_le_three : List (State 3) := C_c_le_two
 
-theorem closed_a_le_three : N.Closed C_a_le_three := by decide
+theorem closed_a_le_three : N.Closed C_a_le_three := closed_c_le_two
 
 theorem always_a_le_three (x : State 3) (hx : N.Reachable x0 x) :
     (N.lin (coef [1, 0, 0]) x ≤ (N.lin (coef [0, 0, 0]) x + (3))) :=
@@ -109,15 +99,10 @@ theorem can_fire_fire_r :
     ∃ x : State 3, N.Reachable x0 x ∧ N.enabled x (0 : Fin 1) :=
   ⟨st [3, 0, 0], N.runTrace_sound trace_fire_r trace_fire_r_ok, by decide⟩
 
-/-- Замкнутое надмножество достижимых состояний (3 шт.). -/
-def C_over : List (State 3) :=
-  [
-    st [3, 0, 0],
-    st [2, 1, 1],
-    st [1, 2, 2]
-  ]
+/-- Замкнутое множество: псевдоним C_over = C_c_le_two (3 состояний). -/
+def C_over : List (State 3) := C_c_le_two
 
-theorem closed_over : N.Closed C_over := by decide
+theorem closed_over : N.Closed C_over := closed_c_le_two
 
 theorem unreachable_if_over :
     ¬ ∃ x : State 3, N.Reachable x0 x ∧ (N.lin (coef [0, 0, 1]) x ≥ (N.lin (coef [0, 0, 0]) x + (3))) := by
@@ -125,15 +110,10 @@ theorem unreachable_if_over :
   exact (N.safe_of_closed C_over closed_over (by decide)
     (fun y => ¬ (N.lin (coef [0, 0, 1]) y ≥ (N.lin (coef [0, 0, 0]) y + (3)))) (by decide) hx) hf
 
-/-- Замкнутое надмножество достижимых состояний (3 шт.). -/
-def C_finish : List (State 3) :=
-  [
-    st [3, 0, 0],
-    st [2, 1, 1],
-    st [1, 2, 2]
-  ]
+/-- Замкнутое множество: псевдоним C_finish = C_c_le_two (3 состояний). -/
+def C_finish : List (State 3) := C_c_le_two
 
-theorem closed_finish : N.Closed C_finish := by decide
+theorem closed_finish : N.Closed C_finish := closed_c_le_two
 
 theorem unique_finish : ∀ x, x ∈ C_finish → (¬ ∃ r : Fin 1, N.enabled x r) → x = st [1, 2, 2] := by decide
 
@@ -144,15 +124,10 @@ theorem unique_deadlock_finish (x : State 3) (hx : N.Reachable x0 x)
 /-- Сходимость: потенциал 3 A + B + C убывает, а единственный тупик -- цель. -/
 theorem isRanking_final : N.IsRanking (st [3, 1, 1]) 1 := by decide
 
-/-- Замкнутое надмножество достижимых состояний (3 шт.). -/
-def C_final : List (State 3) :=
-  [
-    st [3, 0, 0],
-    st [2, 1, 1],
-    st [1, 2, 2]
-  ]
+/-- Замкнутое множество: псевдоним C_final = C_c_le_two (3 состояний). -/
+def C_final : List (State 3) := C_c_le_two
 
-theorem closed_final : N.Closed C_final := by decide
+theorem closed_final : N.Closed C_final := closed_c_le_two
 
 theorem unique_final : ∀ x, x ∈ C_final → (¬ ∃ r : Fin 1, N.enabled x r) → x = st [1, 2, 2] := by decide
 
@@ -187,15 +162,10 @@ theorem exact_states_exact (x : State 3) :
   · intro hx
     exact N.reachable_of_mem_table table_states_exact table_states_exact_ok (exists_pair_of_mem_map_fst table_states_exact hx)
 
-/-- Замкнутое надмножество достижимых состояний (3 шт.). -/
-def C_states : List (State 3) :=
-  [
-    st [3, 0, 0],
-    st [2, 1, 1],
-    st [1, 2, 2]
-  ]
+/-- Замкнутое множество: псевдоним C_states = C_c_le_two (3 состояний). -/
+def C_states : List (State 3) := C_c_le_two
 
-theorem closed_states : N.Closed C_states := by decide
+theorem closed_states : N.Closed C_states := closed_c_le_two
 
 theorem explore_states (x : State 3) (hx : N.Reachable x0 x) :
     x ∈ C_states :=

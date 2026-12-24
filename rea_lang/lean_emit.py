@@ -12,7 +12,8 @@ from dataclasses import dataclass, field
 
 from .analysis import (
     acyclic_ranks,
-    bfs,
+    bfs_cached as bfs,
+    clear_bfs_cache,
     deadlocks,
     discover_siphons,
     enabled,
@@ -951,8 +952,26 @@ def _emit_unreachable(net: Network, claim: Claim, cap: int, invariants, siphons)
     )
 
 
+_CLOSED_CACHE: dict[frozenset, tuple[str, str]] = {}
+
+
 def _emit_closed_set(net: Network, name: str, states) -> list[str]:
+    """Emit a closed-set certificate, reusing a previously emitted one for the
+    same state set inside the same module (keeps a single `decide` proof
+    instead of re-checking the closure for every claim)."""
     cname = f"C_{name}"
+    key = frozenset(states)
+    if key in _CLOSED_CACHE:
+        shared_c, shared_closed = _CLOSED_CACHE[key]
+        return [
+            f"/-- Замкнутое множество: псевдоним {cname} = {shared_c} "
+            f"({len(states)} состояний). -/",
+            f"def {cname} : List (State {net.n}) := {shared_c}",
+            "",
+            f"theorem closed_{name} : N.Closed {cname} := {shared_closed}",
+            "",
+        ]
+    _CLOSED_CACHE[key] = (cname, f"closed_{name}")
     return [
         f"/-- Замкнутое надмножество достижимых состояний ({len(states)} шт.). -/",
         f"def {cname} : List (State {net.n}) :=",
@@ -1154,6 +1173,8 @@ def _emit_explore(net: Network, claim: Claim, cap: int) -> Certificate:
 # -------------------------------------------------------------------- driver
 def emit_lean(net: Network, cap: int = 20000, source_display: str | None = None) -> Emitted:
     """Resolve all claims and return the complete Lean module as text."""
+    clear_bfs_cache()
+    _CLOSED_CACHE.clear()
     if source_display is not None:
         net.source_path = source_display
 

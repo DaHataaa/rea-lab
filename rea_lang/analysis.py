@@ -148,6 +148,40 @@ def bfs(net: Network, stop_at: State | None = None, cap: int = 20000) -> BFSResu
     return bfs_python(net, stop_at=stop_at, cap=cap)
 
 
+_BFS_CACHE: dict[tuple, BFSResult] = {}
+
+
+def clear_bfs_cache() -> None:
+    """Drop memoized BFS results (called at the start of each emit_lean)."""
+    _BFS_CACHE.clear()
+
+
+def _net_bfs_key(net: Network) -> tuple:
+    return (
+        net.n,
+        net.m,
+        tuple(net.init),
+        tuple((tuple(r.react), tuple(r.prod), tuple(r.limits)) for r in net.reactions),
+    )
+
+
+def bfs_cached(net: Network, stop_at: State | None = None, cap: int = 20000) -> BFSResult:
+    """Memoized BFS for one emission pass.
+
+    A network usually has many claims (always, explore, exact, deadlock-free,
+    unique-deadlock, acyclic, cycle, ...), and each of them used to rerun the
+    full BFS from scratch.  The cache is cleared before every `emit_lean`.
+    """
+    key = (_net_bfs_key(net), stop_at, cap)
+    if key in _BFS_CACHE:
+        return _BFS_CACHE[key]
+    res = bfs(net, stop_at=stop_at, cap=cap)
+    if len(_BFS_CACHE) >= 64:
+        _BFS_CACHE.clear()
+    _BFS_CACHE[key] = res
+    return res
+
+
 def trace_to(result: BFSResult, target: State) -> list[int]:
     """Reaction indices leading from x0 to target (target must be discovered)."""
     rs: list[int] = []

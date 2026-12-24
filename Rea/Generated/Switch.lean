@@ -77,14 +77,10 @@ theorem cycle_endless :
   N.exists_infinite_run_of_trace_cycle (L := 2) (hL := by decide) (cyc := cyc_endless)
     (hcycle := hcycle_endless) (pre := pre_endless) (hpre := pre_endless_ok)
 
-/-- Замкнутое надмножество достижимых состояний (2 шт.). -/
-def C_visit_b : List (State 2) :=
-  [
-    st [1, 0],
-    st [0, 1]
-  ]
+/-- Замкнутое множество: псевдоним C_visit_b = C_c1 (2 состояний). -/
+def C_visit_b : List (State 2) := C_c1
 
-theorem closed_visit_b : N.Closed C_visit_b := by decide
+theorem closed_visit_b : N.Closed C_visit_b := closed_c1
 
 /-- Вне цели B = 1 потенциал A строго убывает. -/
 theorem isInevitableRank_visit_b :
@@ -155,14 +151,10 @@ theorem reversible_back_home (x : State 2) (hx : N.Reachable x0 x) :
   have hp : ∃ tr, (x, tr) ∈ table_back_home := exists_pair_of_mem_map_fst table_back_home hxC
   exact N.reaches_of_mem_table table_back_home x0 table_back_home_ok hp
 
-/-- Замкнутое надмножество достижимых состояний (2 шт.). -/
-def C_states : List (State 2) :=
-  [
-    st [1, 0],
-    st [0, 1]
-  ]
+/-- Замкнутое множество: псевдоним C_states = C_c1 (2 состояний). -/
+def C_states : List (State 2) := C_c1
 
-theorem closed_states : N.Closed C_states := by decide
+theorem closed_states : N.Closed C_states := closed_c1
 
 theorem explore_states (x : State 2) (hx : N.Reachable x0 x) :
     x ∈ C_states :=

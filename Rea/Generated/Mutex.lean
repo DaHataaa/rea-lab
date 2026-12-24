@@ -108,20 +108,10 @@ theorem trace_final_ok : N.runTrace x0 trace_final = some (st [1, 0, 0, 0, 0, 1,
 theorem reachable_final : N.Reachable x0 (st [1, 0, 0, 0, 0, 1, 1]) :=
   N.runTrace_sound trace_final trace_final_ok
 
-/-- Замкнутое надмножество достижимых состояний (8 шт.). -/
-def C_finish : List (State 7) :=
-  [
-    st [1, 1, 1, 0, 0, 0, 0],
-    st [0, 0, 1, 1, 0, 0, 0],
-    st [0, 1, 0, 0, 1, 0, 0],
-    st [1, 0, 1, 0, 0, 1, 0],
-    st [1, 1, 0, 0, 0, 0, 1],
-    st [0, 0, 0, 0, 1, 1, 0],
-    st [0, 0, 0, 1, 0, 0, 1],
-    st [1, 0, 0, 0, 0, 1, 1]
-  ]
+/-- Замкнутое множество: псевдоним C_finish = C_exclusion (8 состояний). -/
+def C_finish : List (State 7) := C_exclusion
 
-theorem closed_finish : N.Closed C_finish := by decide
+theorem closed_finish : N.Closed C_finish := closed_exclusion
 
 theorem unique_finish : ∀ x, x ∈ C_finish → (¬ ∃ r : Fin 4, N.enabled x r) → x = st [1, 0, 0, 0, 0, 1, 1] := by decide
 
@@ -129,20 +119,10 @@ theorem unique_deadlock_finish (x : State 7) (hx : N.Reachable x0 x)
     (hd : ¬ ∃ r : Fin 4, N.enabled x r) : x = st [1, 0, 0, 0, 0, 1, 1] :=
   N.deadlock_unique_of_closed C_finish closed_finish (by decide) unique_finish hx hd
 
-/-- Замкнутое надмножество достижимых состояний (8 шт.). -/
-def C_states : List (State 7) :=
-  [
-    st [1, 1, 1, 0, 0, 0, 0],
-    st [0, 0, 1, 1, 0, 0, 0],
-    st [0, 1, 0, 0, 1, 0, 0],
-    st [1, 0, 1, 0, 0, 1, 0],
-    st [1, 1, 0, 0, 0, 0, 1],
-    st [0, 0, 0, 0, 1, 1, 0],
-    st [0, 0, 0, 1, 0, 0, 1],
-    st [1, 0, 0, 0, 0, 1, 1]
-  ]
+/-- Замкнутое множество: псевдоним C_states = C_exclusion (8 состояний). -/
+def C_states : List (State 7) := C_exclusion
 
-theorem closed_states : N.Closed C_states := by decide
+theorem closed_states : N.Closed C_states := closed_exclusion
 
 theorem explore_states (x : State 7) (hx : N.Reachable x0 x) :
     x ∈ C_states :=

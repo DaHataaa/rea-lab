@@ -72,15 +72,10 @@ theorem reachable_product : N.Reachable x0 (st [1, 0, 1]) :=
 theorem unreachable_too_much : ¬ N.Reachable x0 (st [0, 0, 3]) :=
   N.not_reachable_of_lin_ne (coef [1, 1, 1]) x0 (st [0, 0, 3]) (by decide) (by decide)
 
-/-- Замкнутое надмножество достижимых состояний (3 шт.). -/
-def C_finish : List (State 3) :=
-  [
-    st [2, 0, 0],
-    st [1, 1, 0],
-    st [1, 0, 1]
-  ]
+/-- Замкнутое множество: псевдоним C_finish = C_sum_le_two (3 состояний). -/
+def C_finish : List (State 3) := C_sum_le_two
 
-theorem closed_finish : N.Closed C_finish := by decide
+theorem closed_finish : N.Closed C_finish := closed_sum_le_two
 
 theorem unique_finish : ∀ x, x ∈ C_finish → (¬ ∃ r : Fin 2, N.enabled x r) → x = st [1, 0, 1] := by decide
 
@@ -91,15 +86,10 @@ theorem unique_deadlock_finish (x : State 3) (hx : N.Reachable x0 x)
 /-- Сходимость: потенциал 2 A + B убывает, а единственный тупик -- цель. -/
 theorem isRanking_termination : N.IsRanking (st [2, 1, 0]) 1 := by decide
 
-/-- Замкнутое надмножество достижимых состояний (3 шт.). -/
-def C_termination : List (State 3) :=
-  [
-    st [2, 0, 0],
-    st [1, 1, 0],
-    st [1, 0, 1]
-  ]
+/-- Замкнутое множество: псевдоним C_termination = C_sum_le_two (3 состояний). -/
+def C_termination : List (State 3) := C_sum_le_two
 
-theorem closed_termination : N.Closed C_termination := by decide
+theorem closed_termination : N.Closed C_termination := closed_sum_le_two
 
 theorem unique_termination : ∀ x, x ∈ C_termination → (¬ ∃ r : Fin 2, N.enabled x r) → x = st [1, 0, 1] := by decide
 
