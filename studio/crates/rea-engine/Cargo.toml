@@ -1,0 +1,9 @@
+[package]
+name = "rea-engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Rea CRN analysis engine: lightweight parser/model summary foundation"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }

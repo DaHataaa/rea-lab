@@ -1,0 +1,9 @@
+[package]
+name = "rea-lean-bridge"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Bridge from Rea Studio to Lean/lake and the Python reference verifier"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }

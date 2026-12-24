@@ -495,6 +495,13 @@ rea-lab/
 ├── synthesis/threshold.rea         задача proof-carrying синтеза (пул candidate-реакций)
 ├── solutions/SynthThreshold.rea    синтезированная сеть (c1, c2), проверена Lean
 ├── benchmarks/majority20.rea       стресс-тест: 231 состояние, ~28 с
+├── studio/                         Rea Studio: Tauri 2 + Rust engine/LSP + React/TS + Monaco
+│   ├── apps/studio/                desktop-приложение (editor, graph, inspector, proof)
+│   ├── crates/rea-engine/          Rust-парсер/модель-саммари (база LSP/визуализаций)
+│   ├── crates/rea-lsp/             LSP-сервер (tower-lsp): diagnostics/hover
+│   ├── crates/rea-lean-bridge/     мост к Lean/lake + Python-верификации
+│   ├── packages/protocol/          TypeScript-типы протокола Studio <-> Rust
+│   └── README.md                   запуск, окружение, архитектура костяка
 ├── scripts/
 │   ├── gen_corpus.py               детерминированный генератор корпуса
 │   ├── build_native.py             сборка DLL через gcc
@@ -836,6 +843,25 @@ JupyterLab удобен для ноутбуков, но не является ID
   статью без ручного пересчёта;
 - корпус примеров и CI защищают язык и движок от регрессий: lint, LSP-тесты, snapshot
   сертификатов, Lean kernel, независимый checker.
+
+### 8.11. Костяк уже в репозитории (`studio/`)
+
+Первый работающий срез создан в каталоге `studio/`:
+
+- **Tauri 2 + React + TypeScript + Monaco + Cytoscape** desktop-приложение;
+- **Workspace Explorer** читает реальные модели `examples/`, `corpus/`, `solutions/`;
+- **Monaco Editor** с подсветкой Rea, комментариями и Unicode-алиасами;
+- **Rust `rea-engine`**: парсер/саммари модели (network, species, init, reactions,
+  candidates, claims, diagnostics);
+- **Model Graph** — интерактивный species–reaction гиперграф;
+- **Inspector** — виды, реакции, условия, ставки, утверждения, диагностика;
+- **Proof Inspector**: `Verify` запускает Lean-сборку, `Certify` — `rea-cert/1` +
+  независимый `check-cert`;
+- **`rea-lsp`** на `tower-lsp` (диагностика/hover/full-sync) и **`rea-lean-bridge`**;
+- **Time Lab / State Space** — панели-заготовки с метриками и списком ставок.
+
+Подробности запуска, установленного окружения и локального GNU/LLVM workaround —
+в [`studio/README.md`](studio/README.md).
 
 ---
 

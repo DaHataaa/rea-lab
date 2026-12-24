@@ -1,0 +1,16 @@
+[package]
+name = "rea-lsp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Language Server Protocol foundation for the Rea DSL"
+
+[[bin]]
+name = "rea-lsp"
+path = "src/main.rs"
+
+[dependencies]
+rea-engine = { path = "../rea-engine" }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "io-std"] }
+tower-lsp = "0.20"

@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.5.0 — 2026-12-24
+
+- **Rea Studio skeleton** in `studio/`: Tauri 2 + Rust workspace + React/TypeScript +
+  Monaco + Cytoscape desktop app reading real `.rea` models, live diagnostics/model
+  inspector, interactive species–reaction graph, Lean `Verify` and `rea-cert/1`
+  `Certify` actions.
+- Rust crates: `rea-engine` (line parser/model summary), `rea-lsp` (tower-lsp
+  foundation with diagnostics/hover), `rea-lean-bridge` (Lean/lake/Python bridge).
+- Toolchain installed persistently under `D:\rea-tools` (Rust GNU, w64devkit,
+  llvm-mingw/llvm-windres, Node/pnpm, elan/Lean), user PATH/env persisted,
+  `studio/scripts/env.ps1` helper; `.cargo/config.toml` lld workaround for the
+  Cyrillic repository path.
+- Verified: `pnpm build`, `cargo test --workspace` (8 Rust tests incl. real Lean
+  build), `pnpm tauri build --debug --no-bundle`, app launch smoke test.
+
 ## 0.4.0 — 2026-12-24
 
 - Language readability pass: `//` and `/* ... */` comments, Unicode math aliases

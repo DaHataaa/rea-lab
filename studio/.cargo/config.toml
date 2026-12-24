@@ -1,0 +1,5 @@
+# Local Windows GNU-toolchain configuration for this workspace.
+# Uses LLVM lld (from D:\rea-tools\llvm-mingw\bin) as linker when building
+# with the x86_64-pc-windows-gnu target; ignored for MSVC builds.
+[target.x86_64-pc-windows-gnu]
+rustflags = ["-C", "link-arg=-fuse-ld=lld"]

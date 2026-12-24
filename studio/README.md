@@ -1,0 +1,121 @@
+# Rea Studio
+
+**Rea Studio** — визуальная proof-carrying CRN-лаборатория вокруг языка Rea и Lean 4.
+Этот каталог — рабочий костяк продукта: Tauri 2 + Rust + React/TypeScript + Monaco +
+Cytoscape, с реальным разбором `.rea`, графом модели, инспектором и запуском
+верификации через существующий Lean/Python-пайплайн.
+
+## Что уже работает
+
+- **Workspace Explorer** читает реальные модели из `../examples`, `../corpus`,
+  `../solutions` (42 сети) и показывает группы/файлы.
+- **Monaco Editor** с подсветкой языка Rea, комментариями `#`/`//`/`/* */`,
+  Unicode-алиасами (`→ ≤ ≥ ∧ ∨ ¬`) и сохранением по `Ctrl/Cmd+S`.
+- **Rust `rea-engine`**: лёгкий парсер/модель-саммари (network, species, init,
+  reactions/candidates, claims, diagnostics) — основа для LSP и визуализаций.
+- **Model Graph**: интерактивный species–reaction гиперграф на Cytoscape
+  (виды, реакции, candidate-реакции, reactant/product-связи).
+- **Inspector**: виды, реакции, условия `unless`/`when`, ставки, утверждения и
+  диагностики в реальном времени.
+- **Proof Inspector**: кнопка **Verify** запускает `python -m rea_lang build <файл>`
+  (Lean kernel), кнопка **Certify** экспортирует `rea-cert/1` JSON и прогоняет
+  независимый `check-cert`.
+- **`rea-lsp`**: минимальный LSP-сервер на Rust (`tower-lsp`) с диагностикой,
+  hover-сводками и full-sync; общий язык для Studio и будущего VS Code extension.
+- **`rea-lean-bridge`**: мост к Lean/lake и Python-эталону с фиксацией времени,
+  stdout/stderr и стабильными относительными путями в сгенерированных Lean-файлах.
+- **Time Lab / State Space**: панели-заготовки с уже подключёнными метриками,
+  списком реакций и ставок; следующие итерации подключат Gillespie/CTMC/ODE и
+  BFS/SCC-визуализацию.
+
+## Структура
+
+```text
+studio/
+├── Cargo.toml                 # Rust workspace
+├── pnpm-workspace.yaml
+├── crates/
+│   ├── rea-engine/            # парсер/модель-саммари (база для LSP/анализа)
+│   ├── rea-lean-bridge/       # Lean/Python verification bridge
+│   └── rea-lsp/               # Language Server (tower-lsp)
+├── packages/
+│   └── protocol/              # общие TypeScript-типы протокола
+├── apps/
+│   └── studio/
+│       ├── src/               # React + TypeScript + Monaco + Cytoscape
+│       └── src-tauri/         # Tauri 2 команды и окно приложения
+├── scripts/env.ps1            # окружение инструментов для текущей сессии
+└── README.md
+```
+
+## Установленные инструменты (эта машина)
+
+Всё установлено в постоянные ASCII-пути, чтобы GNU-линкеры не ломались на
+кириллице в пути проекта:
+
+| Инструмент | Путь / версия |
+|---|---|
+| Rust (rustup, GNU target) | `D:\rea-tools\rustup`, `D:\rea-tools\cargo` — rustc 1.100.1 |
+| MinGW GCC | `D:\rea-tools\w64devkit` — GCC 16.2.0 (добавлен `libgcc_eh.a` для Rust) |
+| LLVM lld / llvm-windres | `D:\rea-tools\llvm-mingw`; `D:\rea-tools\rc-bin\windres.exe` |
+| Node.js / pnpm | `D:\rea-tools\node` — Node v22.24.0, pnpm 12.30.1 |
+| elan / Lean 4.37.1 | `D:\rea-tools\elan` |
+| Python | системный Python 3.13.16 |
+
+Пользовательские переменные окружения (сохраняются между сессиями):
+`RUSTUP_HOME=D:\rea-tools\rustup`, `CARGO_HOME=D:\rea-tools\cargo`,
+`CARGO_TARGET_DIR=D:\rea-target`, `ELAN_HOME=D:\rea-tools\elan`, а также
+`PATH` с `rc-bin`, `w64devkit`, `llvm-mingw`, `cargo`, `node`, `elan`.
+
+Если текущий терминал был открыт до установки, выполните:
+
+```powershell
+cd studio
+. .\scripts\env.ps1
+```
+
+Причина локального workaround: путь репозитория содержит кириллицу; GNU `ld`
+и `windres` из w64devkit не любят не-ASCII пути. Поэтому:
+- Rust-цель `x86_64-pc-windows-gnu` + `rustflags = ["-C", "link-arg=-fuse-ld=lld"]`
+  в `studio/.cargo/config.toml`;
+- `windres` берётся из `D:\rea-tools\rc-bin` (LLVM-совместимый, UTF-8);
+- `CARGO_TARGET_DIR=D:\rea-target` (ASCII);
+- на обычной Windows с MSVC Build Tools всё это не требуется — стандартный
+  `rustup` MSVC-профиль и `pnpm tauri dev` работают из коробки.
+
+## Команды
+
+```powershell
+cd studio
+. .\scripts\env.ps1
+
+pnpm install
+pnpm build                    # TypeScript + Vite production build
+pnpm tauri dev                # запуск desktop-приложения (Vite + Rust)
+pnpm tauri build --debug --no-bundle   # собрать exe без установщика
+pnpm tauri build              # release + установщик (MSI/NSIS на Windows)
+
+cargo check --workspace
+cargo test --workspace        # engine + bridge + LSP + Tauri bridge tests
+cargo run -p rea-lsp          # LSP-сервер (stdio)
+```
+
+Проверенный результат на этой машине:
+
+- `pnpm build` — успешно, `dist/` собирается;
+- `cargo test --workspace` — 8 тестов Rust (engine, bridge, LSP, Tauri bridge,
+  включая реальный `verify_model("examples/switch.rea")` через Lean);
+- `pnpm tauri build --debug --no-bundle` — собран `D:\rea-target\debug\studio.exe`;
+- приложение запускается и остаётся работать (проверено запуском на 6 секунд).
+
+## Следующие шаги
+
+1. **`rea-lsp`**: полноценные span-диагностики, completion, semantic tokens,
+   format, go-to-definition; подключение в Studio вместо локального `analyze_model`.
+2. **`rea-engine`**: портировать BFS/SCC/циклы/тупики/замкнутые множества и
+   симуляцию Gillespie; отдавать события в UI.
+3. **State Space и Time Lab**: граф достижимых состояний, SCC/свидетели,
+   ODE/CTMC-траектории и ансамбли.
+4. **Proof Inspector++**: разбор вывода Lean по утверждениям, кэш и очередь
+   верификации, просмотр сертификатов/аксиом/TCB.
+5. **Synthesis / sweep lab** и ноутбуки; затем упаковка MSI/NSIS.

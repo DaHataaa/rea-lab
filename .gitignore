@@ -10,6 +10,11 @@ dist/
 build/
 .venv/
 
+# Rust / Node workspaces (Rea Studio)
+node_modules/
+target/
+studio/apps/studio/src-tauri/gen/schemas/
+
 # OS / editors
 .DS_Store
 Thumbs.db

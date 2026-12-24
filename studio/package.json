@@ -1,0 +1,14 @@
+{
+  "name": "rea-studio-workspace",
+  "private": true,
+  "version": "0.5.0",
+  "description": "Rea Studio: visual proof-carrying CRN workbench",
+  "scripts": {
+    "dev": "pnpm --dir apps/studio dev",
+    "build": "pnpm --dir apps/studio build",
+    "tauri": "pnpm --dir apps/studio tauri",
+    "engine:test": "cargo test -p rea-engine",
+    "lsp:check": "cargo check -p rea-lsp",
+    "check": "pnpm build && cargo check --workspace --exclude studio"
+  }
+}

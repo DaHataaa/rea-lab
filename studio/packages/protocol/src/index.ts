@@ -1,0 +1,72 @@
+/** Shared TypeScript types for the Rea Studio <-> Rust engine protocol. */
+
+export interface Diagnostic {
+  line: number;
+  severity: "error" | "warning" | "info";
+  message: string;
+}
+
+export interface InitInfo {
+  line: number;
+  raw: string;
+}
+
+export interface ReactionInfo {
+  name: string;
+  line: number;
+  raw: string;
+  lhs: string;
+  rhs: string;
+  reactants: string[];
+  products: string[];
+  conditions: string;
+  rate: string | null;
+  candidate: boolean;
+}
+
+export interface ClaimInfo {
+  kind: string;
+  name: string;
+  line: number;
+  raw: string;
+}
+
+export interface ParseResult {
+  ok: boolean;
+  network: string | null;
+  species: string[];
+  inits: InitInfo[];
+  reactions: ReactionInfo[];
+  candidates: ReactionInfo[];
+  claims: ClaimInfo[];
+  diagnostics: Diagnostic[];
+  lines: number;
+}
+
+export interface ModelFile {
+  path: string;
+  name: string;
+  group: string;
+}
+
+export interface VerifyResult {
+  ok: boolean;
+  exitCode: number | null;
+  stdout: string;
+  stderr: string;
+  elapsedMs: number;
+}
+
+export interface WorkspaceInfo {
+  root: string;
+  models: ModelFile[];
+  leanAvailable: boolean;
+  leanVersion: string | null;
+}
+
+export interface CheckCertResult {
+  ok: boolean;
+  exitCode: number | null;
+  output: string;
+  elapsedMs: number;
+}

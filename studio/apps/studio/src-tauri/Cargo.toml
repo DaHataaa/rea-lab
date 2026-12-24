@@ -1,0 +1,23 @@
+[package]
+name = "studio"
+version = "0.5.0"
+description = "Rea Studio — visual proof-carrying CRN workbench"
+authors = ["Rea Lab"]
+edition = "2021"
+
+[lib]
+name = "studio_lib"
+# Desktop-only workspace build: rlib is enough for the `studio` binary.
+# (Mobile targets can re-add "staticlib"/"cdylib" when mobile support is enabled.)
+crate-type = ["rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-opener = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rea-engine = { path = "../../../crates/rea-engine" }
+rea-lean-bridge = { path = "../../../crates/rea-lean-bridge" }
