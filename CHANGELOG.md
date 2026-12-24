@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.8.0 — 2026-12-24
+
+- **State Space Explorer**: Rust `rea-engine` now parses full CRN models
+  (species, multiple init scenarios, `init` sweeps, reactions, `unless`
+  thresholds, `when` linear guards) and performs bounded BFS returning state
+  graph, enabled reactions, deadlocks, cycles and truncation flag.
+- Studio **State Space** tab: interactive Cytoscape state graph, state
+  selection with concentrations/enabled reactions, deadlock list, cycle/cap
+  badges, scenario selector and configurable cap.
+- Validated Rust parser/BFS against all **42 project models** (examples,
+  corpus, solutions) in integration tests.
+- Version bump 0.8.0, docs, packaged release.
+
 ## 0.7.0 — 2026-12-24
 
 - **In-app update center**: automatic GitHub Releases check on Studio startup,

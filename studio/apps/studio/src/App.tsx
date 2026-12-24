@@ -8,6 +8,7 @@ import type {
   ModelFile,
   ParseResult,
   ReleaseAsset,
+  StateSpaceResult,
   UpdateInfo,
   VerifyResult,
   WorkspaceInfo,
@@ -42,6 +43,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { ModelGraph } from "./ModelGraph";
+import { StateGraph } from "./StateGraph";
 import {
   registerReaIntelligence,
   registerReaLanguage,
@@ -109,6 +111,13 @@ function App() {
   const [simSeed, setSimSeed] = useState(1);
   const [simOutput, setSimOutput] = useState("");
   const [simBusy, setSimBusy] = useState(false);
+  const [space, setSpace] = useState<StateSpaceResult | null>(null);
+  const [spaceBusy, setSpaceBusy] = useState(false);
+  const [spaceError, setSpaceError] = useState("");
+  const [spacePath, setSpacePath] = useState("");
+  const [spaceCap, setSpaceCap] = useState(2000);
+  const [initIndex, setInitIndex] = useState(0);
+  const [selectedState, setSelectedState] = useState<number | null>(null);
   const toastTimer = useRef<number | null>(null);
   const editorRef = useRef<EditorInstance | null>(null);
   const monacoRef = useRef<Monaco | null>(null);
@@ -206,6 +215,11 @@ function App() {
         setCertify(null);
         const parsed = await invoke<ParseResult>("analyze_model", { source: text });
         setAnalysis(parsed);
+        setSpace(null);
+        setSpacePath("");
+        setSelectedState(null);
+        setInitIndex(0);
+        setSpaceError("");
         setPanel("graph");
       } catch (error) {
         notify(`Ошибка открытия: ${String(error)}`);
@@ -318,6 +332,31 @@ function App() {
   const handleSave = useCallback(async () => {
     if (await saveCurrent()) notify("Сохранено");
   }, [notify, saveCurrent]);
+
+  const runStateSpace = useCallback(
+    async (capValue = spaceCap, initValue = initIndex) => {
+      if (!selectedPath) return;
+      setSpaceBusy(true);
+      setSpaceError("");
+      try {
+        const result = await invoke<StateSpaceResult>("explore_state_space", {
+          source: content,
+          cap: capValue,
+          initIndex: initValue,
+        });
+        setSpace(result);
+        setSpacePath(selectedPath);
+        setSelectedState(result.initial);
+        setInitIndex(result.initIndex);
+      } catch (error) {
+        setSpaceError(String(error));
+        setSpace(null);
+      } finally {
+        setSpaceBusy(false);
+      }
+    },
+    [content, initIndex, selectedPath, spaceCap],
+  );
 
   const runSimulation = useCallback(async () => {
     if (!selectedPath) return;
@@ -450,6 +489,10 @@ function App() {
   const claimCount = analysis?.claims.length ?? 0;
   const diagnostics = analysis?.diagnostics ?? [];
   const hasErrors = diagnostics.some((d) => d.severity === "error");
+  const selectedNode =
+    space && selectedState !== null
+      ? space.states.find((s) => s.id === selectedState) ?? null
+      : null;
 
   return (
     <div className="studio">
@@ -631,7 +674,17 @@ function App() {
                   <button
                     key={key}
                     className={`panel-tab ${panel === key ? "active" : ""}`}
-                    onClick={() => setPanel(key)}
+                    onClick={() => {
+                      setPanel(key);
+                      if (
+                        key === "state" &&
+                        selectedPath &&
+                        !spaceBusy &&
+                        (space === null || spacePath !== selectedPath)
+                      ) {
+                        void runStateSpace();
+                      }
+                    }}
                   >
                     <Icon size={14} /> {meta.label}
                   </button>
@@ -647,44 +700,170 @@ function App() {
               {panel === "graph" && <ModelGraph analysis={analysis} />}
 
               {panel === "state" && (
-                <div className="placeholder-panel">
-                  <div className="metric-grid">
-                    <div className="metric-card">
-                      <div className="metric-value">{speciesCount}</div>
-                      <div className="metric-label">species</div>
+                <div className="state-panel">
+                  <div className="state-toolbar">
+                    <div className="state-toolbar-left">
+                      <button
+                        className="btn primary"
+                        onClick={() => void runStateSpace()}
+                        disabled={!selectedPath || spaceBusy}
+                      >
+                        {spaceBusy ? <Loader2 size={14} className="spin" /> : <GitBranch size={14} />}
+                        {space ? "Перестроить граф" : "Построить State Space"}
+                      </button>
+                      <label className="state-control">
+                        cap
+                        <input
+                          type="number"
+                          min={1}
+                          max={20000}
+                          value={spaceCap}
+                          onChange={(e) => setSpaceCap(Number(e.target.value) || 1)}
+                        />
+                      </label>
+                      {(analysis?.inits.length ?? 0) > 1 && (
+                        <label className="state-control scenario-control">
+                          сценарий
+                          <select
+                            value={initIndex}
+                            onChange={(e) => {
+                              const idx = Number(e.target.value);
+                              setInitIndex(idx);
+                              void runStateSpace(spaceCap, idx);
+                            }}
+                          >
+                            {(analysis?.inits ?? []).map((init, i) => (
+                              <option key={`${init.line}-${i}`} value={i}>
+                                #{i + 1} · {init.raw}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
                     </div>
-                    <div className="metric-card">
-                      <div className="metric-value">{reactionCount}</div>
-                      <div className="metric-label">reactions</div>
-                    </div>
-                    <div className="metric-card">
-                      <div className="metric-value">{claimCount}</div>
-                      <div className="metric-label">claims</div>
-                    </div>
-                    <div className="metric-card">
-                      <div className="metric-value">{analysis?.lines ?? 0}</div>
-                      <div className="metric-label">source lines</div>
-                    </div>
-                  </div>
-                  <div className="next-card">
-                    <div className="next-card-title">
-                      <GitBranch size={15} /> State Space Explorer
-                    </div>
-                    <p>
-                      Модель разобрана, граф видов и реакций уже интерактивен. Следующий слой —
-                      BFS/SCC/циклы/тупики из <code>rea-engine</code> и визуализация достижимых
-                      состояний, свидетелей и замкнутых множеств.
-                    </p>
-                    <div className="reaction-strip">
-                      {(analysis?.reactions ?? []).map((rxn) => (
-                        <div className="reaction-chip" key={rxn.name}>
-                          <span className="rxn-name">{rxn.name}</span>
-                          <span>
-                            {rxn.lhs} <b>→</b> {rxn.rhs}
+                    {space && (
+                      <div className="state-chips">
+                        <span className="stat-chip">{space.states.length} states</span>
+                        <span className="stat-chip">{space.edges.length} edges</span>
+                        <span className={`stat-chip ${space.deadlocks.length ? "warn" : ""}`}>
+                          {space.deadlocks.length} deadlocks
+                        </span>
+                        <span className={`stat-chip ${space.hasCycle ? "cycle" : ""}`}>
+                          {space.hasCycle ? "cycle" : "acyclic"}
+                        </span>
+                        {space.truncated && (
+                          <span className="stat-chip danger">
+                            <AlertTriangle size={11} /> cap reached
                           </span>
-                        </div>
-                      ))}
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {spaceError && (
+                    <div className="state-error">
+                      <AlertTriangle size={14} /> {spaceError}
                     </div>
+                  )}
+
+                  <div className="state-main">
+                    {space ? (
+                      <>
+                        <StateGraph
+                          space={space}
+                          selected={selectedState}
+                          onSelect={setSelectedState}
+                        />
+                        <aside className="state-side">
+                          {selectedNode ? (
+                            <>
+                              <div className="state-side-title">
+                                Состояние #{selectedNode.id}
+                                {selectedNode.id === space.initial && (
+                                  <span className="state-tag initial">initial</span>
+                                )}
+                                {selectedNode.deadlock && (
+                                  <span className="state-tag deadlock">deadlock</span>
+                                )}
+                              </div>
+                              <div className="state-values">
+                                {space.species.map((name, idx) => (
+                                  <div className="state-value" key={name}>
+                                    <span>{name}</span>
+                                    <b>{selectedNode.state[idx] ?? 0}</b>
+                                  </div>
+                                ))}
+                              </div>
+                              <div className="section-kicker">Включённые реакции</div>
+                              {selectedNode.enabled.length === 0 ? (
+                                <div className="empty-note">Тупик: реакций нет.</div>
+                              ) : (
+                                <div className="enabled-chips">
+                                  {selectedNode.enabled.map((ri) => (
+                                    <span className="enabled-chip" key={ri}>
+                                      {space.reactionNames[ri] ?? `r${ri + 1}`}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                            </>
+                          ) : (
+                            <div className="empty-note">
+                              Кликните по состоянию в графе, чтобы увидеть концентрации и
+                              включённые реакции.
+                            </div>
+                          )}
+
+                          {space.deadlocks.length > 0 && (
+                            <div className="state-deadlocks">
+                              <div className="section-kicker">
+                                <AlertTriangle size={12} /> Тупики
+                              </div>
+                              <div className="deadlock-list">
+                                {space.deadlocks.slice(0, 12).map((id) => (
+                                  <button
+                                    key={id}
+                                    className="deadlock-chip"
+                                    onClick={() => setSelectedState(id)}
+                                  >
+                                    #{id} · {space.states[id].state.join(",")}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          <div className="state-legend">
+                            <span><i className="dot initial" /> initial</span>
+                            <span><i className="dot normal" /> state</span>
+                            <span><i className="dot dead" /> deadlock</span>
+                          </div>
+                          {space.truncated && (
+                            <div className="state-truncated">
+                              Достигнут cap={spaceCap}: показана часть достижимого пространства.
+                              Увеличьте cap и перестройте граф.
+                            </div>
+                          )}
+                        </aside>
+                      </>
+                    ) : (
+                      <div className="state-empty">
+                        {spaceBusy ? (
+                          <>
+                            <Loader2 size={18} className="spin" />
+                            <p>Строим достижимые состояния…</p>
+                          </>
+                        ) : (
+                          <>
+                            <GitBranch size={18} />
+                            <p>
+                              Нажмите «Построить State Space», чтобы выполнить BFS в Rust-движке:
+                              вершины — состояния, рёбра — реакции, тупики и циклы подсвечиваются.
+                            </p>
+                          </>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
               )}

@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use rea_engine::ParseResult;
+use rea_engine::{ParseResult, StateSpaceResult};
 use rea_lean_bridge::{CheckCertResult, VerifyResult};
 use rea_updater::{DownloadResult, UpdateInfo};
 use serde::{Deserialize, Serialize};
@@ -125,6 +125,21 @@ fn launch_update_installer(path: String) -> Result<String, String> {
 }
 
 #[tauri::command]
+async fn explore_state_space(
+    source: String,
+    cap: Option<usize>,
+    init_index: Option<usize>,
+) -> Result<StateSpaceResult, String> {
+    let cap = cap.unwrap_or(2000).clamp(1, 20000);
+    let init_index = init_index.unwrap_or(0);
+    tauri::async_runtime::spawn_blocking(move || {
+        rea_engine::explore_state_space(&source, cap, init_index)
+    })
+    .await
+    .map_err(|e| format!("state-space task failed: {e}"))?
+}
+
+#[tauri::command]
 fn run_simulation_preview(path: String, steps: u32, seed: Option<u32>) -> Result<String, String> {
     let root = root();
     let target = Path::new(&path);
@@ -194,6 +209,20 @@ mod tests {
     }
 
     #[test]
+    fn state_space_command_explores_switch() {
+        let source = read_model("examples/switch.rea".into()).unwrap();
+        let graph = tauri::async_runtime::block_on(explore_state_space(
+            source,
+            Some(100),
+            Some(0),
+        ))
+        .expect("state-space command should work");
+        assert_eq!(graph.states.len(), 2);
+        assert_eq!(graph.edges.len(), 2);
+        assert!(graph.has_cycle);
+    }
+
+    #[test]
     fn simulation_preview_runs_gillespie() {
         let out = run_simulation_preview("examples/switch.rea".into(), 5, Some(1))
             .expect("simulation preview should work");
@@ -218,6 +247,7 @@ pub fn run() {
             check_updates,
             download_update,
             launch_update_installer,
+            explore_state_space,
             run_simulation_preview
         ])
         .run(tauri::generate_context!())

@@ -865,13 +865,16 @@ JupyterLab удобен для ноутбуков, но не является ID
   независимый `check-cert`;
 - **Центр обновлений**: автопроверка GitHub Releases при запуске, badge
   `Update vX.Y.Z`, скачивание ассета внутри приложения в `Downloads` и запуск
-  установщика; **Time Lab** получил Gillespie preview через `rea_lang sim`;
+  установщика; **Time Lab** — Gillespie preview через `rea_lang sim`;
+- **State Space Explorer**: Rust-парсер полной модели и BFS достижимых
+  состояний, интерактивный граф, тупики/циклы/cap, выбор сценария и
+  инспектор выбранного состояния;
 - **`rea-lsp`** на `tower-lsp` (диагностика/hover/full-sync) и **`rea-lean-bridge`**;
 - **Time Lab / State Space** — панели-заготовки с метриками и списком ставок.
 
 Подробности запуска, установленного окружения и локального GNU/LLVM workaround —
 в [`studio/README.md`](studio/README.md). Актуальный упакованный релиз:
-[Rea Studio v0.7.0](https://github.com/DaHataaa/rea-lab/releases/tag/v0.7.0)
+[Rea Studio v0.8.0](https://github.com/DaHataaa/rea-lab/releases/tag/v0.8.0)
 (MSI, NSIS setup, portable zip + встроенный центр обновлений).
 
 ---

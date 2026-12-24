@@ -9,6 +9,9 @@
 
 use serde::{Deserialize, Serialize};
 
+mod model;
+pub use model::*;
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct Diagnostic {
@@ -62,7 +65,7 @@ pub struct ParseResult {
     pub lines: usize,
 }
 
-fn normalize_readability(s: &str) -> String {
+pub(crate) fn normalize_readability(s: &str) -> String {
     let mut out = s.to_string();
     for (src, dst) in [
         ("→", " -> "),
@@ -85,7 +88,7 @@ fn normalize_readability(s: &str) -> String {
 
 /// Strip `#` / `//` line comments and non-nested `/* ... */` block comments,
 /// preserving line numbers. Returns cleaned lines and optional unclosed-block line.
-fn strip_comments(source: &str) -> (Vec<String>, Option<usize>) {
+pub(crate) fn strip_comments(source: &str) -> (Vec<String>, Option<usize>) {
     let mut out = Vec::new();
     let mut in_block = false;
     let mut block_start = 0usize;

@@ -35,13 +35,19 @@ Cytoscape, с реальным разбором `.rea`, графом модел�
   кнопка **Updates** повторяет проверку.
 - **Time Lab · Gillespie preview**: запуск `rea_lang sim` с выбранными шагами и
   seed прямо из панели, вывод трассы на экран.
+- **State Space Explorer**: Rust-движок `rea-engine` полностью разбирает модель
+  (виды, несколько `init`, sweep, `reaction`, `unless`, `when`) и выполняет BFS;
+  вкладка показывает интерактивный граф состояний (Cytoscape), выбранное
+  состояние с концентрациями и включёнными реакциями, список тупиков, наличие
+  циклов, флаг достижения `cap` и выбор сценария. Все 42 модели проекта
+  проверяются Rust-интеграционным тестом.
 - **`rea-lsp`**: минимальный LSP-сервер на Rust (`tower-lsp`) с диагностикой,
   hover-сводками и full-sync; общий язык для Studio и будущего VS Code extension.
 - **`rea-lean-bridge`**: мост к Lean/lake и Python-эталону с фиксацией времени,
   stdout/stderr и стабильными относительными путями в сгенерированных Lean-файлах.
-- **Time Lab / State Space**: панели-заготовки с уже подключёнными метриками,
-  списком реакций и ставок; следующие итерации подключат Gillespie/CTMC/ODE и
-  BFS/SCC-визуализацию.
+- **State Space Explorer** и **Time Lab** уже работают: BFS-граф достижимых
+  состояний из Rust-движка и Gillespie preview из Python-эталона; следующие
+  итерации добавят CTMC/ODE-графики, SCC-разбиение и свидетели трасс.
 
 ## Структура
 
@@ -133,16 +139,16 @@ cargo run -p rea-lsp          # LSP-сервер (stdio)
 - `cargo test --workspace` покрывает engine, bridge, LSP, updater и Tauri-команды
   (включая `verify_model("examples/switch.rea")` и `run_simulation_preview`).
 
-## Релиз 0.7.0
+## Релиз 0.8.0
 
 Актуальный упакованный релиз опубликован на GitHub:
-**https://github.com/DaHataaa/rea-lab/releases/tag/v0.7.0**
+**https://github.com/DaHataaa/rea-lab/releases/tag/v0.8.0**
 
 Артефакты Windows x64:
 
-- `ReaStudio_0.7.0_x64_en-US.msi` — MSI-установщик (2.48 MiB);
-- `ReaStudio_0.7.0_x64-setup.exe` — NSIS-установщик (1.82 MiB, рекомендуется для обновления из приложения);
-- `ReaStudio_0.7.0_windows_x64_portable.zip` — portable `ReaStudio.exe` + README.
+- `ReaStudio_0.8.0_x64_en-US.msi` — MSI-установщик;
+- `ReaStudio_0.8.0_x64-setup.exe` — NSIS-установщик (рекомендуется для обновления из приложения);
+- `ReaStudio_0.8.0_windows_x64_portable.zip` — portable `ReaStudio.exe` + README.
 
 В приложении работает **Центр обновлений**: автопроверка GitHub Releases при
 запуске, badge `Update vX.Y.Z`, скачивание установщика в `Downloads` и запуск

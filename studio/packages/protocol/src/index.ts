@@ -97,3 +97,31 @@ export interface DownloadResult {
   bytes: number;
   message: string;
 }
+
+export interface StateNode {
+  id: number;
+  state: number[];
+  deadlock: boolean;
+  enabled: number[];
+}
+
+export interface StateEdge {
+  source: number;
+  target: number;
+  reaction: number;
+  reactionName: string;
+}
+
+export interface StateSpaceResult {
+  network: string;
+  species: string[];
+  reactionNames: string[];
+  states: StateNode[];
+  edges: StateEdge[];
+  initial: number;
+  deadlocks: number[];
+  hasCycle: boolean;
+  truncated: boolean;
+  initIndex: number;
+  availableInits: number;
+}
