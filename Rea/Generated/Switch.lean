@@ -35,6 +35,11 @@ theorem invariant_total (x : State 2) (hx : N.Reachable x0 x) :
   rw [N.lin_invariant (coef [1, 1]) x0 (by decide) hx]
   decide
 
+/-- CTMC-дрейф и ODE-производная инварианта A + B равны нулю при любом целочисленном законе скоростей. -/
+theorem ode_drift_total (rate : RateLaw 2 2) (x : State 2) :
+    N.rateDrift rate (fun z => N.lin (coef [1, 1]) z) x = 0 :=
+  N.rateDrift_lin_zero (coef [1, 1]) (by decide) rate x
+
 /-- Трасса достижимости (0, 1): toB. -/
 def trace_other : List (Fin 2) := [0]
 

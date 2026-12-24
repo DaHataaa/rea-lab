@@ -144,6 +144,13 @@ def _emit_invariant(net: Network, claim: Claim) -> Certificate:
             f"    N.lin ({y}) x = {const} := by",
             f"  rw [N.lin_invariant ({y}) x0 (by decide) hx]",
             "  decide",
+            "",
+            f"/-- CTMC-дрейф и ODE-производная инварианта {net.format_linear(w)} равны нулю "
+            f"при любом целочисленном законе скоростей. -/",
+            f"theorem ode_drift_{claim.name} (rate : RateLaw {net.n} {net.m}) "
+            f"(x : State {net.n}) :",
+            f"    N.rateDrift rate (fun z => N.lin ({y}) z) x = 0 :=",
+            f"  N.rateDrift_lin_zero ({y}) (by decide) rate x",
         ]
     )
     return Certificate(claim, f"invariant_{claim.name}", f"инвариант {net.format_linear(w, const)}", code)

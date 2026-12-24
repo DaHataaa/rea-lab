@@ -51,11 +51,21 @@ theorem invariant_parity (x : State 8) (hx : N.Reachable x0 x) :
   rw [N.lin_invariant (coef [1, 1, -1, -1, 0, 0, 0, 0]) x0 (by decide) hx]
   decide
 
+/-- CTMC-дрейф и ODE-производная инварианта xT + xF - yT - yF равны нулю при любом целочисленном законе скоростей. -/
+theorem ode_drift_parity (rate : RateLaw 8 6) (x : State 8) :
+    N.rateDrift rate (fun z => N.lin (coef [1, 1, -1, -1, 0, 0, 0, 0]) z) x = 0 :=
+  N.rateDrift_lin_zero (coef [1, 1, -1, -1, 0, 0, 0, 0]) (by decide) rate x
+
 /-- Инвариант: xT + xF + wT + wF + zT + zF = 1. -/
 theorem invariant_flow (x : State 8) (hx : N.Reachable x0 x) :
     N.lin (coef [1, 1, 0, 0, 1, 1, 1, 1]) x = 1 := by
   rw [N.lin_invariant (coef [1, 1, 0, 0, 1, 1, 1, 1]) x0 (by decide) hx]
   decide
+
+/-- CTMC-дрейф и ODE-производная инварианта xT + xF + wT + wF + zT + zF равны нулю при любом целочисленном законе скоростей. -/
+theorem ode_drift_flow (rate : RateLaw 8 6) (x : State 8) :
+    N.rateDrift rate (fun z => N.lin (coef [1, 1, 0, 0, 1, 1, 1, 1]) z) x = 0 :=
+  N.rateDrift_lin_zero (coef [1, 1, 0, 0, 1, 1, 1, 1]) (by decide) rate x
 
 /-- Линейное ранжирование 2 xT + 2 xF + wT + wF: строго убывает на 1 за реакцию. -/
 theorem isRanking_size : N.IsRanking (st [2, 2, 0, 0, 1, 1, 0, 0]) 1 := by decide

@@ -35,6 +35,11 @@ theorem invariant_total (x : State 3) (hx : N.Reachable x0 x) :
   rw [N.lin_invariant (coef [1, 1, 1]) x0 (by decide) hx]
   decide
 
+/-- CTMC-дрейф и ODE-производная инварианта A + B + I равны нулю при любом целочисленном законе скоростей. -/
+theorem ode_drift_total (rate : RateLaw 3 2) (x : State 3) :
+    N.rateDrift rate (fun z => N.lin (coef [1, 1, 1]) z) x = 0 :=
+  N.rateDrift_lin_zero (coef [1, 1, 1]) (by decide) rate x
+
 /-- Линейное ранжирование A: строго убывает на 1 за реакцию. -/
 theorem isRanking_progress : N.IsRanking (st [1, 0, 0]) 1 := by decide
 

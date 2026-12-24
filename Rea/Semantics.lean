@@ -118,10 +118,25 @@ theorem sumFin_cast_int {n : Nat} (f : Fin n → Nat) :
     ((sumFin n f : Nat) : Int) = sumFin n (fun i => (f i : Int)) :=
   list_sum_map_cast_int (List.finRange n) f
 
+private theorem list_sum_map_zero_int {α : Type} (l : List α) :
+    (l.map (fun _ => (0 : Int))).sum = 0 := by
+  induction l with
+  | nil => rfl
+  | cons _ _ ih => simp [ih]
+
+theorem sumFin_zero_int {n : Nat} :
+    sumFin n (fun _ : Fin n => (0 : Int)) = 0 :=
+  list_sum_map_zero_int (List.finRange n)
+
 /-! ## States and decidable equality for states -/
 
 /-- A state assigns a molecule count to each of `n` species. -/
 abbrev State (n : Nat) := Fin n → Nat
+
+/-- Integer-valued rate law for the rate/CTMC semantics below.
+(Rational rates are covered by clearing denominators in the zero-drift
+identities; the qualitative reachability semantics uses no rates at all.) -/
+abbrev RateLaw (n m : Nat) := Fin m → State n → Int
 
 /-- Boolean universal quantification over `Fin n`. -/
 def allFin (n : Nat) (p : Fin n → Bool) : Bool :=
@@ -321,6 +336,67 @@ theorem not_reachable_of_lin_ne (y : Fin n → Int) (x0 t : State n)
     (hne : N.lin y t ≠ N.lin y x0) :
     ¬ N.Reachable x0 t :=
   fun hr => hne (N.lin_invariant y x0 h hr)
+
+/-! ## Rate semantics: CTMC drift and ODE derivative -/
+
+/-- Expected instantaneous drift of an observable `F` under a rate law:
+sum over enabled reactions of `rate * (F after - F before)`.  This is the
+infinitesimal generator of the CTMC applied to `F`. -/
+def rateDrift (_N : CRN n m) (rate : RateLaw n m) (F : State n → Int)
+    (x : State n) : Int :=
+  sumFin m (fun r =>
+    if _N.enabled x r then rate r x * (F (_N.fire x r) - F x) else 0)
+
+/-- ODE derivative of a linear functional `w · x` under a rate law. -/
+def odeLinDeriv (_N : CRN n m) (rate : RateLaw n m) (w : Fin n → Int)
+    (x : State n) : Int :=
+  sumFin m (fun r =>
+    if _N.enabled x r then rate r x * sumFin n (fun s => w s * _N.delta r s) else 0)
+
+/-- For a linear observable, CTMC drift and ODE derivative coincide. -/
+theorem rateDrift_lin_eq_odeLinDeriv (rate : RateLaw n m) (w : Fin n → Int)
+    (x : State n) :
+    N.rateDrift rate (fun y => N.lin w y) x = N.odeLinDeriv rate w x := by
+  unfold rateDrift odeLinDeriv
+  apply sumFin_congr
+  intro r
+  by_cases hen : N.enabled x r
+  · simp only [hen, ↓reduceIte]
+    have hinner : N.lin w (N.fire x r) - N.lin w x =
+        sumFin n (fun s => w s * N.delta r s) := by
+      have hlin := N.lin_fire w hen
+      omega
+    rw [hinner]
+  · simp [hen]
+
+/-- **Zero CTMC drift / ODE derivative of a P-invariant.**  If every reaction
+has zero weighted stoichiometric change with respect to `w`, then for every
+rate law (every choice of state-dependent rates) the expected CTMC drift and
+the ODE derivative of `w · x` vanish identically. -/
+theorem rateDrift_lin_zero (w : Fin n → Int)
+    (h : ∀ r : Fin m, sumFin n (fun s => w s * N.delta r s) = 0)
+    (rate : RateLaw n m) (x : State n) :
+    N.rateDrift rate (fun y => N.lin w y) x = 0 := by
+  rw [N.rateDrift_lin_eq_odeLinDeriv]
+  unfold odeLinDeriv
+  have hz : sumFin m (fun r =>
+      if N.enabled x r then rate r x * sumFin n (fun s => w s * N.delta r s) else 0) =
+      sumFin m (fun _ : Fin m => (0 : Int)) := by
+    apply sumFin_congr
+    intro r
+    by_cases hen : N.enabled x r
+    · simp [hen, h r]
+    · simp [hen]
+  rw [hz]
+  exact sumFin_zero_int
+
+/-- ODE form of the zero-drift invariant theorem. -/
+theorem odeLinDeriv_zero (w : Fin n → Int)
+    (h : ∀ r : Fin m, sumFin n (fun s => w s * N.delta r s) = 0)
+    (rate : RateLaw n m) (x : State n) :
+    N.odeLinDeriv rate w x = 0 := by
+  rw [← N.rateDrift_lin_eq_odeLinDeriv]
+  exact N.rateDrift_lin_zero w h rate x
 
 /-- Non-negative integer invariant, in `Nat`. -/
 theorem nat_invariant (y : Fin n → Nat) (x0 : State n) (c : Nat)

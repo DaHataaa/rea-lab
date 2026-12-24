@@ -397,6 +397,13 @@ class AnalysisTests(unittest.TestCase):
         res2 = bfs(self.autocat, stop_at=(1, 0, 1))
         self.assertTrue(res2.found)
 
+    def test_rate_drift_invariant(self) -> None:
+        sw = parse_file(str(ROOT / "examples" / "switch.rea"))
+        em = emit_lean(sw)
+        self.assertIn("theorem ode_drift_total", em.code)
+        self.assertIn("N.rateDrift_lin_zero", em.code)
+        self.assertIn("RateLaw 2 2", em.code)
+
     def test_invariant_discovery(self) -> None:
         invs = nullspace_invariants(self.autocat)
         self.assertEqual(invs, [(1, 1, 1)])

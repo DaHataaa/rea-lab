@@ -43,17 +43,32 @@ theorem invariant_lock (x : State 7) (hx : N.Reachable x0 x) :
   rw [N.lin_invariant (coef [1, 0, 0, 1, 1, 0, 0]) x0 (by decide) hx]
   decide
 
+/-- CTMC-дрейф и ODE-производная инварианта Free + C1 + C2 равны нулю при любом целочисленном законе скоростей. -/
+theorem ode_drift_lock (rate : RateLaw 7 4) (x : State 7) :
+    N.rateDrift rate (fun z => N.lin (coef [1, 0, 0, 1, 1, 0, 0]) z) x = 0 :=
+  N.rateDrift_lin_zero (coef [1, 0, 0, 1, 1, 0, 0]) (by decide) rate x
+
 /-- Инвариант: W1 + C1 + D1 = 1. -/
 theorem invariant_proc1 (x : State 7) (hx : N.Reachable x0 x) :
     N.lin (coef [0, 1, 0, 1, 0, 1, 0]) x = 1 := by
   rw [N.lin_invariant (coef [0, 1, 0, 1, 0, 1, 0]) x0 (by decide) hx]
   decide
 
+/-- CTMC-дрейф и ODE-производная инварианта W1 + C1 + D1 равны нулю при любом целочисленном законе скоростей. -/
+theorem ode_drift_proc1 (rate : RateLaw 7 4) (x : State 7) :
+    N.rateDrift rate (fun z => N.lin (coef [0, 1, 0, 1, 0, 1, 0]) z) x = 0 :=
+  N.rateDrift_lin_zero (coef [0, 1, 0, 1, 0, 1, 0]) (by decide) rate x
+
 /-- Инвариант: W2 + C2 + D2 = 1. -/
 theorem invariant_proc2 (x : State 7) (hx : N.Reachable x0 x) :
     N.lin (coef [0, 0, 1, 0, 1, 0, 1]) x = 1 := by
   rw [N.lin_invariant (coef [0, 0, 1, 0, 1, 0, 1]) x0 (by decide) hx]
   decide
+
+/-- CTMC-дрейф и ODE-производная инварианта W2 + C2 + D2 равны нулю при любом целочисленном законе скоростей. -/
+theorem ode_drift_proc2 (rate : RateLaw 7 4) (x : State 7) :
+    N.rateDrift rate (fun z => N.lin (coef [0, 0, 1, 0, 1, 0, 1]) z) x = 0 :=
+  N.rateDrift_lin_zero (coef [0, 0, 1, 0, 1, 0, 1]) (by decide) rate x
 
 /-- Линейное ранжирование 2 W1 + 2 W2 + C1 + C2: строго убывает на 1 за реакцию. -/
 theorem isRanking_steps : N.IsRanking (st [0, 2, 2, 1, 1, 0, 0]) 1 := by decide

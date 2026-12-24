@@ -39,6 +39,11 @@ theorem invariant_inv1 (x : State 3) (hx : N.Reachable x0 x) :
   rw [N.lin_invariant (coef [0, 1, 0]) x0 (by decide) hx]
   decide
 
+/-- CTMC-дрейф и ODE-производная инварианта S1 равны нулю при любом целочисленном законе скоростей. -/
+theorem ode_drift_inv1 (rate : RateLaw 3 3) (x : State 3) :
+    N.rateDrift rate (fun z => N.lin (coef [0, 1, 0]) z) x = 0 :=
+  N.rateDrift_lin_zero (coef [0, 1, 0]) (by decide) rate x
+
 /-- Граница из неотрицательного инварианта: S1 = 0. -/
 theorem bound_bound1 (x : State 3) (hx : N.Reachable x0 x) (s : Fin 3)
     (hs : 1 ≤ (st [0, 1, 0]) s) : x s ≤ 0 :=
@@ -49,6 +54,11 @@ theorem invariant_inv2 (x : State 3) (hx : N.Reachable x0 x) :
     N.lin (coef [1, 0, 1]) x = 3 := by
   rw [N.lin_invariant (coef [1, 0, 1]) x0 (by decide) hx]
   decide
+
+/-- CTMC-дрейф и ODE-производная инварианта S0 + S2 равны нулю при любом целочисленном законе скоростей. -/
+theorem ode_drift_inv2 (rate : RateLaw 3 3) (x : State 3) :
+    N.rateDrift rate (fun z => N.lin (coef [1, 0, 1]) z) x = 0 :=
+  N.rateDrift_lin_zero (coef [1, 0, 1]) (by decide) rate x
 
 /-- Граница из неотрицательного инварианта: S0 + S2 = 3. -/
 theorem bound_bound2 (x : State 3) (hx : N.Reachable x0 x) (s : Fin 3)

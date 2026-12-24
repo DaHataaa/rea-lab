@@ -43,6 +43,11 @@ theorem invariant_parity (x : State 6) (hx : N.Reachable x0 x) :
   rw [N.lin_invariant (coef [1, 1, -1, -1, 0, 0]) x0 (by decide) hx]
   decide
 
+/-- CTMC-дрейф и ODE-производная инварианта xT + xF - yT - yF равны нулю при любом целочисленном законе скоростей. -/
+theorem ode_drift_parity (rate : RateLaw 6 4) (x : State 6) :
+    N.rateDrift rate (fun z => N.lin (coef [1, 1, -1, -1, 0, 0]) z) x = 0 :=
+  N.rateDrift_lin_zero (coef [1, 1, -1, -1, 0, 0]) (by decide) rate x
+
 /-- Замкнутое надмножество достижимых состояний (2 шт.). -/
 def C_out_le_one : List (State 6) :=
   [

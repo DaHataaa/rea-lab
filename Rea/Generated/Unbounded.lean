@@ -31,6 +31,11 @@ theorem invariant_a_const (x : State 2) (hx : N.Reachable x0 x) :
   rw [N.lin_invariant (coef [1, 0]) x0 (by decide) hx]
   decide
 
+/-- CTMC-дрейф и ODE-производная инварианта A равны нулю при любом целочисленном законе скоростей. -/
+theorem ode_drift_a_const (rate : RateLaw 2 1) (x : State 2) :
+    N.rateDrift rate (fun z => N.lin (coef [1, 0]) z) x = 0 :=
+  N.rateDrift_lin_zero (coef [1, 0]) (by decide) rate x
+
 /-- Символическое доказательство из линейных инвариантов (перебор остановлен на 20000 состояниях). -/
 theorem always_a_one (x : State 2) (hx : N.Reachable x0 x) :
     (N.lin (coef [1, 0]) x = (N.lin (coef [0, 0]) x + (1))) := by
