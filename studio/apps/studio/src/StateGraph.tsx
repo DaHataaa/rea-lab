@@ -6,6 +6,8 @@ interface StateGraphProps {
   space: StateSpaceResult;
   selected: number | null;
   onSelect: (id: number) => void;
+  highlightNodes: number[];
+  highlightEdges: number[];
 }
 
 const stateStyle: cytoscape.StylesheetJson = [
@@ -76,15 +78,34 @@ const stateStyle: cytoscape.StylesheetJson = [
     },
   },
   {
-    selector: "edge[kind = 'cycle']",
+    selector: "node.highlight",
     style: {
-      "line-color": "#a78bfa",
-      "target-arrow-color": "#a78bfa",
+      "border-width": 4,
+      "border-color": "#fbbf24",
+      "background-color": "#fbbf24",
+      color: "#0b1118",
+      "z-index": 12,
+    },
+  },
+  {
+    selector: "edge.highlight",
+    style: {
+      width: 3.2,
+      "line-color": "#fbbf24",
+      "target-arrow-color": "#fbbf24",
+      "z-index": 11,
+      opacity: 1,
     },
   },
 ];
 
-export function StateGraph({ space, selected, onSelect }: StateGraphProps) {
+export function StateGraph({
+  space,
+  selected,
+  onSelect,
+  highlightNodes,
+  highlightEdges,
+}: StateGraphProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const cyRef = useRef<cytoscape.Core | null>(null);
   const onSelectRef = useRef(onSelect);
@@ -153,6 +174,20 @@ export function StateGraph({ space, selected, onSelect }: StateGraphProps) {
       if (node.length) node.select();
     }
   }, [selected, space]);
+
+  useEffect(() => {
+    const cy = cyRef.current;
+    if (!cy) return;
+    cy.elements().removeClass("highlight");
+    for (const id of highlightNodes) {
+      const node = cy.getElementById(`n${id}`);
+      if (node.length) node.addClass("highlight");
+    }
+    for (const ei of highlightEdges) {
+      const edge = cy.getElementById(`e${ei}`);
+      if (edge.length) edge.addClass("highlight");
+    }
+  }, [highlightNodes, highlightEdges, space]);
 
   return <div ref={containerRef} className="state-graph-canvas" />;
 }

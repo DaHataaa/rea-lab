@@ -872,7 +872,9 @@ JupyterLab удобен для ноутбуков, но не является ID
   мгновенным открытием;
 - **State Space Explorer**: Rust-парсер полной модели и BFS достижимых
   состояний, интерактивный граф, тупики/циклы/cap, выбор сценария и
-  инспектор выбранного состояния;
+  инспектор выбранного состояния; подсветка кратчайшего пути от `initial` с
+  реакциями и явный witnesses-цикл; установщик ставит Studio в `Program Files`
+  (`perMachine`);
 - **Удобная навигация и layout**: resizable-панели (браузер, инспектор,
   редактор/граф, панель состояния) с сохранением размеров, maximize-кнопка,
   поиск моделей `Ctrl+P`, сворачиваемые группы с метаданными и breadcrumbs;
@@ -881,8 +883,8 @@ JupyterLab удобен для ноутбуков, но не является ID
 
 Подробности запуска, установленного окружения и локального GNU/LLVM workaround —
 в [`studio/README.md`](studio/README.md). Актуальный упакованный релиз:
-[Rea Studio v0.11.0](https://github.com/DaHataaa/rea-lab/releases/tag/v0.11.0)
-(MSI, NSIS setup, portable zip + встроенный центр обновлений).
+[Rea Studio v0.12.0](https://github.com/DaHataaa/rea-lab/releases/tag/v0.12.0)
+(MSI, NSIS setup perMachine в Program Files, portable zip + встроенный центр обновлений).
 
 ---
 

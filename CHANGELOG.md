@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.12.0 — 2026-12-24
+
+- **State Space witnesses**: при выборе состояния Studio строит кратчайший путь
+  от `initial` (BFS по рёбрам), подсвечивает его на Cytoscape и показывает
+  последовательность реакций. Rust-движок возвращает явный цикл
+  (`StateCycle { nodes, edges }`), Studio показывает его и умеет подсвечивать на
+  графе кнопкой «Показать цикл».
+- **Program Files installer**: NSIS-сетап переведён в `perMachine`
+  (`bundle.windows.nsis.installMode`), установка идёт в `Program Files` и требует
+  прав администратора/UAC; MSI также ставится system-wide. Для одно-кликового
+  обновления из приложения UAC-запрос ожидаем.
+- Version bump 0.12.0, docs, packaged release.
+
 ## 0.11.0 — 2026-12-24
 
 - **One-click update on the fly**: кнопка «Обновить сейчас — скачать, установить и

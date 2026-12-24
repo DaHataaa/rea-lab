@@ -190,6 +190,7 @@ function App() {
   const [newModelError, setNewModelError] = useState("");
   const [newModelBusy, setNewModelBusy] = useState(false);
   const [selectedState, setSelectedState] = useState<number | null>(null);
+  const [highlightCycle, setHighlightCycle] = useState(false);
   const [proofTab, setProofTab] = useState<ProofTab>("result");
   const [certDoc, setCertDoc] = useState<CertDocument | null>(null);
   const [selectedCert, setSelectedCert] = useState<CertEntry | null>(null);
@@ -358,6 +359,7 @@ function App() {
         setSpace(null);
         setSpacePath("");
         setSelectedState(null);
+        setHighlightCycle(false);
         setInitIndex(0);
         setSpaceError("");
         setCertDoc(null);
@@ -537,6 +539,7 @@ function App() {
         setSpace(result);
         setSpacePath(selectedPath);
         setSelectedState(result.initial);
+        setHighlightCycle(false);
         setInitIndex(result.initIndex);
       } catch (error) {
         setSpaceError(String(error));
@@ -749,6 +752,49 @@ function App() {
     space && selectedState !== null
       ? space.states.find((s) => s.id === selectedState) ?? null
       : null;
+  const pathWitness = useMemo(() => {
+    const empty = { nodes: [] as number[], edges: [] as number[] };
+    if (!space || selectedState === null) return empty;
+    if (selectedState === space.initial) return { nodes: [space.initial], edges: [] };
+    const adj = new Map<number, { to: number; ei: number }[]>();
+    space.edges.forEach((edge, ei) => {
+      const list = adj.get(edge.source) ?? [];
+      list.push({ to: edge.target, ei });
+      adj.set(edge.source, list);
+    });
+    const parent = new Map<number, { prev: number; ei: number }>();
+    const queue = [space.initial];
+    const seen = new Set<number>([space.initial]);
+    for (let head = 0; head < queue.length; head++) {
+      const u = queue[head];
+      if (u === selectedState) break;
+      for (const { to, ei } of adj.get(u) ?? []) {
+        if (!seen.has(to)) {
+          seen.add(to);
+          parent.set(to, { prev: u, ei });
+          queue.push(to);
+        }
+      }
+    }
+    if (!parent.has(selectedState)) return empty;
+    const nodes: number[] = [selectedState];
+    const edges: number[] = [];
+    let cur = selectedState;
+    while (cur !== space.initial) {
+      const p = parent.get(cur);
+      if (!p) break;
+      edges.push(p.ei);
+      cur = p.prev;
+      nodes.push(cur);
+    }
+    nodes.reverse();
+    edges.reverse();
+    return { nodes, edges };
+  }, [space, selectedState]);
+  const highlightNodes =
+    highlightCycle && space?.cycle ? space.cycle.nodes : pathWitness.nodes;
+  const highlightEdges =
+    highlightCycle && space?.cycle ? space.cycle.edges : pathWitness.edges;
   const certEntries = useMemo<CertEntry[]>(() => {
     const out: CertEntry[] = [];
     for (const mod of certDoc?.modules ?? []) {
@@ -1144,7 +1190,12 @@ function App() {
                         <StateGraph
                           space={space}
                           selected={selectedState}
-                          onSelect={setSelectedState}
+                          onSelect={(id) => {
+                            setSelectedState(id);
+                            setHighlightCycle(false);
+                          }}
+                          highlightNodes={highlightNodes}
+                          highlightEdges={highlightEdges}
                         />
                         <ResizeHandle
                           orientation="vertical"
@@ -1195,6 +1246,74 @@ function App() {
                             </div>
                           )}
 
+                          {pathWitness.edges.length > 0 && (
+                            <div className="witness-section">
+                              <div className="section-kicker">
+                                <GitBranch size={12} /> Путь от initial
+                                <span className="kicker-count">
+                                  {pathWitness.edges.length} шагов
+                                </span>
+                              </div>
+                              <div className="witness-path">
+                                {pathWitness.nodes.map((nid, idx) => (
+                                  <span className="path-step" key={`${nid}-${idx}`}>
+                                    <button
+                                      className="path-node-chip"
+                                      onClick={() => {
+                                        setSelectedState(nid);
+                                        setHighlightCycle(false);
+                                      }}
+                                    >
+                                      #{nid}
+                                    </button>
+                                    {idx < pathWitness.edges.length && (
+                                      <span className="path-arrow">
+                                        {space.edges[pathWitness.edges[idx]].reactionName} →
+                                      </span>
+                                    )}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          {space.cycle && (
+                            <div className="witness-section">
+                              <div className="section-kicker">
+                                <RefreshCw size={12} /> Цикл
+                                <span className="kicker-count">
+                                  {space.cycle.nodes.length} состояний
+                                </span>
+                                <button
+                                  className={`witness-toggle ${highlightCycle ? "active" : ""}`}
+                                  onClick={() => setHighlightCycle((v) => !v)}
+                                >
+                                  {highlightCycle ? "Скрыть" : "Показать"}
+                                </button>
+                              </div>
+                              <div className="witness-path">
+                                {space.cycle.nodes.map((nid, idx) => (
+                                  <span className="path-step" key={`cycle-${nid}-${idx}`}>
+                                    <button
+                                      className="path-node-chip"
+                                      onClick={() => {
+                                        setSelectedState(nid);
+                                        setHighlightCycle(true);
+                                      }}
+                                    >
+                                      #{nid}
+                                    </button>
+                                    {idx < space.cycle!.edges.length && (
+                                      <span className="path-arrow cycle">
+                                        {space.edges[space.cycle!.edges[idx]].reactionName} →
+                                      </span>
+                                    )}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
                           {space.deadlocks.length > 0 && (
                             <div className="state-deadlocks">
                               <div className="section-kicker">
@@ -1205,7 +1324,10 @@ function App() {
                                   <button
                                     key={id}
                                     className="deadlock-chip"
-                                    onClick={() => setSelectedState(id)}
+                                    onClick={() => {
+                                      setSelectedState(id);
+                                      setHighlightCycle(false);
+                                    }}
                                   >
                                     #{id} · {space.states[id].state.join(",")}
                                   </button>

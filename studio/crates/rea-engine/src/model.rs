@@ -56,6 +56,13 @@ pub struct StateEdge {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
+pub struct StateCycle {
+    pub nodes: Vec<usize>,
+    pub edges: Vec<usize>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
 pub struct StateSpaceResult {
     pub network: String,
     pub species: Vec<String>,
@@ -65,6 +72,7 @@ pub struct StateSpaceResult {
     pub initial: usize,
     pub deadlocks: Vec<usize>,
     pub has_cycle: bool,
+    pub cycle: Option<StateCycle>,
     pub truncated: bool,
     pub init_index: usize,
     pub available_inits: usize,
@@ -552,32 +560,73 @@ fn fire(model: &Model, rxn: &ReactionModel, state: &[u64]) -> Vec<u64> {
     next
 }
 
-fn graph_has_cycle(node_count: usize, edges: &[StateEdge]) -> bool {
+fn find_cycle_witness(node_count: usize, edges: &[StateEdge]) -> Option<StateCycle> {
+    if node_count == 0 {
+        return None;
+    }
     let mut indeg = vec![0usize; node_count];
-    let mut adj = vec![Vec::<usize>::new(); node_count];
-    for e in edges {
+    let mut outgoing: Vec<Vec<(usize, usize)>> = vec![Vec::new(); node_count];
+    for (ei, e) in edges.iter().enumerate() {
         if e.source < node_count && e.target < node_count {
-            adj[e.source].push(e.target);
+            outgoing[e.source].push((ei, e.target));
             indeg[e.target] += 1;
         }
     }
-    let mut queue = VecDeque::new();
-    for (i, &d) in indeg.iter().enumerate() {
-        if d == 0 {
-            queue.push_back(i);
-        }
-    }
-    let mut seen = 0usize;
+    // Kahn peeling: nodes left with nonzero indegree contain all cycles.
+    let mut queue: VecDeque<usize> = indeg
+        .iter()
+        .enumerate()
+        .filter_map(|(i, &d)| if d == 0 { Some(i) } else { None })
+        .collect();
+    let mut removed = vec![false; node_count];
     while let Some(u) = queue.pop_front() {
-        seen += 1;
-        for &v in &adj[u] {
+        removed[u] = true;
+        for &(_, v) in &outgoing[u] {
             indeg[v] -= 1;
             if indeg[v] == 0 {
                 queue.push_back(v);
             }
         }
     }
-    seen < node_count
+    let leftover = |i: usize| !removed[i];
+    let mut done = vec![false; node_count];
+    for start in 0..node_count {
+        if !leftover(start) || done[start] {
+            continue;
+        }
+        let mut local_pos: HashMap<usize, usize> = HashMap::new();
+        let mut path_nodes: Vec<usize> = Vec::new();
+        let mut path_edges: Vec<usize> = Vec::new();
+        let mut cur = start;
+        loop {
+            if !leftover(cur) || done[cur] {
+                break;
+            }
+            if let Some(&pos) = local_pos.get(&cur) {
+                return Some(StateCycle {
+                    nodes: path_nodes[pos..].to_vec(),
+                    edges: path_edges[pos..].to_vec(),
+                });
+            }
+            local_pos.insert(cur, path_nodes.len());
+            path_nodes.push(cur);
+            let next = outgoing[cur]
+                .iter()
+                .find(|(_, t)| leftover(*t) && !done[*t])
+                .copied();
+            match next {
+                Some((ei, target)) => {
+                    path_edges.push(ei);
+                    cur = target;
+                }
+                None => break,
+            }
+        }
+        for node in path_nodes {
+            done[node] = true;
+        }
+    }
+    None
 }
 
 /// Bounded BFS over the reachable state space of a Rea model.
@@ -648,7 +697,8 @@ pub fn explore_state_space(
         .filter(|s| s.deadlock)
         .map(|s| s.id)
         .collect();
-    let has_cycle = graph_has_cycle(states.len(), &edges);
+    let cycle = find_cycle_witness(states.len(), &edges);
+    let has_cycle = cycle.is_some();
     Ok(StateSpaceResult {
         network: model.name,
         species: model.species,
@@ -658,6 +708,7 @@ pub fn explore_state_space(
         initial: 0,
         deadlocks,
         has_cycle,
+        cycle,
         truncated,
         init_index: actual_init,
         available_inits: model.inits.len(),
@@ -684,6 +735,9 @@ mod tests {
         assert_eq!(graph.states.len(), 2);
         assert_eq!(graph.edges.len(), 2);
         assert!(graph.has_cycle);
+        let cycle = graph.cycle.expect("switch has cycle witness");
+        assert_eq!(cycle.nodes.len(), 2);
+        assert_eq!(cycle.edges.len(), 2);
         assert!(graph.deadlocks.is_empty());
         assert!(!graph.truncated);
     }

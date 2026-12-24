@@ -164,6 +164,11 @@ export interface StateEdge {
   reactionName: string;
 }
 
+export interface StateCycle {
+  nodes: number[];
+  edges: number[];
+}
+
 export interface StateSpaceResult {
   network: string;
   species: string[];
@@ -173,6 +178,7 @@ export interface StateSpaceResult {
   initial: number;
   deadlocks: number[];
   hasCycle: boolean;
+  cycle: StateCycle | null;
   truncated: boolean;
   initIndex: number;
   availableInits: number;

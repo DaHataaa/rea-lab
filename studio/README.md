@@ -54,8 +54,11 @@ Cytoscape, с реальным разбором `.rea`, графом модел�
   (виды, несколько `init`, sweep, `reaction`, `unless`, `when`) и выполняет BFS;
   вкладка показывает интерактивный граф состояний (Cytoscape), выбранное
   состояние с концентрациями и включёнными реакциями, список тупиков, наличие
-  циклов, флаг достижения `cap` и выбор сценария. Все 42 модели проекта
-  проверяются Rust-интеграционным тестом.
+  циклов, флаг достижения `cap` и выбор сценария. При выборе состояния
+  подсвечивается кратчайший путь от `initial` с последовательностью реакций;
+  для цикла движок возвращает явный `StateCycle { nodes, edges }`, который можно
+  показать/подсветить на графе. Все 42 модели проекта проверяются
+  Rust-интеграционным тестом.
 - **`rea-lsp`**: минимальный LSP-сервер на Rust (`tower-lsp`) с диагностикой,
   hover-сводками и full-sync; общий язык для Studio и будущего VS Code extension.
 - **`rea-lean-bridge`**: мост к Lean/lake и Python-эталону с фиксацией времени,
@@ -160,16 +163,19 @@ cargo run -p rea-lsp          # LSP-сервер (stdio)
 - `cargo test --workspace` покрывает engine, bridge, LSP, updater и Tauri-команды
   (включая `verify_model("examples/switch.rea")` и `run_simulation_preview`).
 
-## Релиз 0.11.0
+## Релиз 0.12.0
 
 Актуальный упакованный релиз опубликован на GitHub:
-**https://github.com/DaHataaa/rea-lab/releases/tag/v0.11.0**
+**https://github.com/DaHataaa/rea-lab/releases/tag/v0.12.0**
 
 Артефакты Windows x64:
 
-- `ReaStudio_0.11.0_x64_en-US.msi` — MSI-установщик;
-- `ReaStudio_0.11.0_x64-setup.exe` — NSIS-установщик (рекомендуется для одно-кликового обновления из приложения);
-- `ReaStudio_0.11.0_windows_x64_portable.zip` — portable `ReaStudio.exe` + README.
+- `ReaStudio_0.12.0_x64_en-US.msi` — MSI-установщик (system-wide);
+- `ReaStudio_0.12.0_x64-setup.exe` — NSIS `perMachine` (установка в `Program Files`, требует UAC/администратора; используется для обновления в один клик);
+- `ReaStudio_0.12.0_windows_x64_portable.zip` — portable `ReaStudio.exe` + README.
+
+> Установщики `perMachine` ставят приложение в `Program Files`; при установке и
+> одно-кликовом обновлении Windows запросит права администратора (UAC).
 
 В приложении работает **Центр обновлений**: автопроверка GitHub Releases при
 запуске, badge `Update vX.Y.Z`, скачивание установщика в `Downloads` и запуск
