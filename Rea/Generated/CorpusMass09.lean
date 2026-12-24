@@ -168,42 +168,23 @@ theorem explore_explore (x : State 3) (hx : N.Reachable x0 x) :
     x ∈ C_explore :=
   N.mem_of_reachable_of_closed C_explore closed_explore (by decide) hx
 
-/-- Замкнутое надмножество достижимых состояний (6 шт.). -/
-def C_exact1 : List (State 3) :=
+/-- Таблица трасс: состояние -> трасса из x0 (состояний 6). -/
+def table_exact1 : List (State 3 × List (Fin 3)) :=
   [
-    st [3, 0, 0],
-    st [2, 1, 0],
-    st [2, 0, 1],
-    st [1, 2, 0],
-    st [1, 1, 1],
-    st [0, 2, 1]
+    (st [3, 0, 0], []),
+    (st [2, 1, 0], [0]),
+    (st [2, 0, 1], [1]),
+    (st [1, 2, 0], [0, 0]),
+    (st [1, 1, 1], [0, 1]),
+    (st [0, 2, 1], [0, 0, 1])
   ]
+
+def C_exact1 : List (State 3) := table_exact1.map Prod.fst
 
 theorem closed_exact1 : N.Closed C_exact1 := by decide
 
-def trace_exact1_0 : List (Fin 3) := []
-theorem reachable_exact1_0 : N.Reachable x0 (st [3, 0, 0]) :=
-  N.runTrace_sound trace_exact1_0 (by decide)
-
-def trace_exact1_1 : List (Fin 3) := [0]
-theorem reachable_exact1_1 : N.Reachable x0 (st [2, 1, 0]) :=
-  N.runTrace_sound trace_exact1_1 (by decide)
-
-def trace_exact1_2 : List (Fin 3) := [1]
-theorem reachable_exact1_2 : N.Reachable x0 (st [2, 0, 1]) :=
-  N.runTrace_sound trace_exact1_2 (by decide)
-
-def trace_exact1_3 : List (Fin 3) := [0, 0]
-theorem reachable_exact1_3 : N.Reachable x0 (st [1, 2, 0]) :=
-  N.runTrace_sound trace_exact1_3 (by decide)
-
-def trace_exact1_4 : List (Fin 3) := [0, 1]
-theorem reachable_exact1_4 : N.Reachable x0 (st [1, 1, 1]) :=
-  N.runTrace_sound trace_exact1_4 (by decide)
-
-def trace_exact1_5 : List (Fin 3) := [0, 0, 1]
-theorem reachable_exact1_5 : N.Reachable x0 (st [0, 2, 1]) :=
-  N.runTrace_sound trace_exact1_5 (by decide)
+theorem table_exact1_ok :
+    ∀ p, p ∈ table_exact1 → N.runTrace x0 (lookupTrace table_exact1 p.1) = some p.1 := by decide
 
 /-- Полная характеристика достижимого множества: 6 состояний. -/
 theorem exact_exact1 (x : State 3) :
@@ -212,14 +193,6 @@ theorem exact_exact1 (x : State 3) :
   · intro hx
     exact N.mem_of_reachable_of_closed C_exact1 closed_exact1 (by decide) hx
   · intro hx
-    have hx' : x = st [3, 0, 0] ∨ x = st [2, 1, 0] ∨ x = st [2, 0, 1] ∨ x = st [1, 2, 0] ∨ x = st [1, 1, 1] ∨ x = st [0, 2, 1] := by
-      simpa [C_exact1] using hx
-    rcases hx' with rfl | rfl | rfl | rfl | rfl | rfl
-    · exact reachable_exact1_0
-    · exact reachable_exact1_1
-    · exact reachable_exact1_2
-    · exact reachable_exact1_3
-    · exact reachable_exact1_4
-    · exact reachable_exact1_5
+    exact N.reachable_of_mem_table table_exact1 table_exact1_ok (exists_pair_of_mem_map_fst table_exact1 hx)
 
 end Rea.Generated.CorpusMass09

@@ -158,6 +158,19 @@ instance instDecidableEqState {n : Nat} : DecidableEq (State n) :=
     else
       isFalse (fun heq => h ((stateEqB_eq x y).mpr heq))
 
+/-- First trace associated with `x` in a state/trace table (default `[]`). -/
+def lookupTrace {n m : Nat} : List (State n × List (Fin m)) → State n → List (Fin m)
+  | [], _ => []
+  | (y, tr) :: rest, x => if x = y then tr else lookupTrace rest x
+
+/-- `x` is a key in the table `l` iff it is the first component of some pair. -/
+theorem exists_pair_of_mem_map_fst {n m : Nat} (l : List (State n × List (Fin m)))
+    {x : State n} (hx : x ∈ l.map Prod.fst) : ∃ tr, (x, tr) ∈ l := by
+  rw [List.mem_map] at hx
+  rcases hx with ⟨⟨y, tr⟩, hmem, hyx⟩
+  cases hyx
+  exact ⟨tr, hmem⟩
+
 /-- Build a state from a list of molecule counts (missing entries are zero). -/
 def st {n : Nat} (l : List Nat) : State n :=
   fun i => l.getD i.val 0
@@ -663,6 +676,22 @@ theorem exists_infinite_run_of_trace_cycle (L : Nat) (hL : 0 < L)
     (pre : List (Fin m)) (hpre : N.runTrace x0 pre = some (cyc ⟨0, hL⟩)) :
     ∃ f : Nat → State n, f 0 = x0 ∧ ∀ i, N.Step (f i) (f (i + 1)) :=
   N.infinite_run_of_trace x0 pre (cyc ⟨0, hL⟩) hpre (N.infinite_run_of_cycle L hL cyc hcycle)
+
+/-- A trace table whose rows are all justified by `runTrace` yields
+reachability of every listed state from `x0` (no per-state case split needed). -/
+theorem reachable_of_mem_table (l : List (State n × List (Fin m)))
+    (h : ∀ p, p ∈ l → N.runTrace x0 (lookupTrace l p.1) = some p.1)
+    {x : State n} (hx : ∃ tr, (x, tr) ∈ l) : N.Reachable x0 x := by
+  obtain ⟨tr, hmem⟩ := hx
+  exact N.runTrace_sound (lookupTrace l x) (h (x, tr) hmem)
+
+/-- A trace table whose rows contain a trace from each listed state to a fixed
+`target` yields `Reachable x target` for every listed state. -/
+theorem reaches_of_mem_table (l : List (State n × List (Fin m))) (target : State n)
+    (h : ∀ p, p ∈ l → N.runTrace p.1 (lookupTrace l p.1) = some target)
+    {x : State n} (hx : ∃ tr, (x, tr) ∈ l) : N.Reachable x target := by
+  obtain ⟨tr, hmem⟩ := hx
+  exact N.runTrace_sound (lookupTrace l x) (h (x, tr) hmem)
 
 /-! ## Closed finite lists: certified bounded exploration -/
 

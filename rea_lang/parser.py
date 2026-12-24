@@ -485,10 +485,32 @@ class _Parser:
             self.init[self.species_id(name, lineno)] = value
 
     def statement_reaction(self, content: str, lineno: int) -> None:
-        m = _REACTION_RE.match(content)
-        if not m:
+        if not re.match(r"^reaction\b", content):
             raise self.err(lineno, "ожидается 'reaction [имя:] 2 A + B -> C'")
-        rest = m.group("rest")
+        after = content[len("reaction"):].lstrip()
+        colon = after.find(":")
+        arrow = after.find("->")
+        header_name: str | None = None
+        rate = 1.0
+        if colon != -1 and (arrow == -1 or colon < arrow):
+            head = after[:colon].strip()
+            rest = after[colon + 1:]
+            hm = re.fullmatch(
+                rf"(?:(?P<name>{IDENT})\s*)?(?:\[\s*rate\s*=\s*(?P<rate>\d+(?:\.\d+)?)\s*\])?",
+                head,
+            )
+            if hm is None:
+                raise self.err(
+                    lineno,
+                    f"не понимаю заголовок реакции '{head}'; ожидается 'имя [rate = k]:'",
+                )
+            header_name = hm.group("name")
+            if hm.group("rate") is not None:
+                rate = float(hm.group("rate"))
+        else:
+            rest = after
+        if rate <= 0:
+            raise self.err(lineno, "rate реакции должен быть положительным числом")
         limits = [0] * len(self.species)
         parts = re.split(r"\bunless\b", rest)
         if len(parts) > 2:
@@ -509,8 +531,8 @@ class _Parser:
         prod = self.parse_side(rhs, lineno)
         if all(c == 0 for c in react) and all(c == 0 for c in prod):
             raise self.err(lineno, "реакция 0 -> 0 ничего не делает; уберите её")
-        if m.group("name") is not None:
-            name = m.group("name")
+        if header_name is not None:
+            name = header_name
             if name in self.reaction_names:
                 raise self.err(lineno, f"имя реакции '{name}' уже используется")
         else:
@@ -519,7 +541,9 @@ class _Parser:
                 k += 1
             name = f"r{k}"
         self.reaction_names.add(name)
-        self.reactions.append(Reaction(name, tuple(react), tuple(prod), lineno, limits=tuple(limits)))
+        self.reactions.append(
+            Reaction(name, tuple(react), tuple(prod), lineno, limits=tuple(limits), rate=rate)
+        )
 
     def statement_check(self, content: str, lineno: int) -> None:
         m = _CHECK_RE.match(content)

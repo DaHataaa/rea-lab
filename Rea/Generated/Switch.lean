@@ -104,57 +104,56 @@ theorem inevitable_visit_b :
     C_visit_b closed_visit_b (by decide) inevitableDeadlocks_visit_b
     isInevitableRank_visit_b
 
-/-- Замкнутое надмножество достижимых состояний (2 шт.). -/
-def C_from_b_to_a : List (State 2) :=
+/-- Таблица свидетелей leads-to: для каждого состояния из C — трасса к Q (если P выполнено). -/
+def table_from_b_to_a : List (State 2 × List (Fin 2)) :=
   [
-    st [1, 0],
-    st [0, 1]
+    (st [1, 0], []),
+    (st [0, 1], [1])
   ]
+
+def C_from_b_to_a : List (State 2) := table_from_b_to_a.map Prod.fst
 
 theorem closed_from_b_to_a : N.Closed C_from_b_to_a := by decide
 
-def trace_from_b_to_a_1 : List (Fin 2) := [1]
-theorem trace_from_b_to_a_1_ok : N.runTrace (st [0, 1]) trace_from_b_to_a_1 = some (st [1, 0]) := by decide
-
-theorem witness_from_b_to_a_1 : ∃ y : State 2, N.Reachable (st [0, 1]) y ∧ (N.lin (coef [1, 0]) y = (N.lin (coef [0, 0]) y + (1))) :=
-  ⟨st [1, 0], N.runTrace_sound trace_from_b_to_a_1 trace_from_b_to_a_1_ok, by decide⟩
+theorem table_from_b_to_a_ok :
+    ∀ p, p ∈ table_from_b_to_a → ((N.lin (coef [0, 1]) p.1 = (N.lin (coef [0, 0]) p.1 + (1)))) →
+      (match N.runTrace p.1 (lookupTrace table_from_b_to_a p.1) with
+       | some y => decide ((N.lin (coef [1, 0]) y = (N.lin (coef [0, 0]) y + (1))))
+       | none => false) = true := by decide
 
 /-- B = 1 ведёт к A = 1: из каждого достижимого состояния с P достижимо Q. -/
 theorem leads_to_from_b_to_a (x : State 2) (hx : N.Reachable x0 x)
     (hP : (N.lin (coef [0, 1]) x = (N.lin (coef [0, 0]) x + (1)))) : ∃ y : State 2, N.Reachable x y ∧ (N.lin (coef [1, 0]) y = (N.lin (coef [0, 0]) y + (1))) := by
   have hxC : x ∈ C_from_b_to_a := N.mem_of_reachable_of_closed C_from_b_to_a closed_from_b_to_a (by decide) hx
-  have hx' : x = st [1, 0] ∨ x = st [0, 1] := by simpa [C_from_b_to_a] using hxC
-  rcases hx' with rfl | rfl
-  · exact absurd hP (by decide)
-  · exact witness_from_b_to_a_1
+  have hp : ∃ tr, (x, tr) ∈ table_from_b_to_a := exists_pair_of_mem_map_fst table_from_b_to_a hxC
+  obtain ⟨tr, hmem⟩ := hp
+  have hh := table_from_b_to_a_ok (x, tr) hmem hP
+  cases hrun : N.runTrace x (lookupTrace table_from_b_to_a x) with
+  | none => simp [hrun] at hh
+  | some y =>
+      refine ⟨y, N.runTrace_sound _ hrun, ?_⟩
+      exact of_decide_eq_true (by simpa [hrun] using hh)
 
-/-- Замкнутое надмножество достижимых состояний (2 шт.). -/
-def C_back_home : List (State 2) :=
+/-- Таблица обратных трасс: из каждого состояния C — трасса в x0. -/
+def table_back_home : List (State 2 × List (Fin 2)) :=
   [
-    st [1, 0],
-    st [0, 1]
+    (st [1, 0], []),
+    (st [0, 1], [1])
   ]
+
+def C_back_home : List (State 2) := table_back_home.map Prod.fst
 
 theorem closed_back_home : N.Closed C_back_home := by decide
 
-def back_trace_back_home_0 : List (Fin 2) := []
-theorem back_trace_back_home_0_ok : N.runTrace (st [1, 0]) back_trace_back_home_0 = some x0 := by decide
-theorem back_reachable_back_home_0 : N.Reachable (st [1, 0]) x0 :=
-  N.runTrace_sound back_trace_back_home_0 back_trace_back_home_0_ok
-
-def back_trace_back_home_1 : List (Fin 2) := [1]
-theorem back_trace_back_home_1_ok : N.runTrace (st [0, 1]) back_trace_back_home_1 = some x0 := by decide
-theorem back_reachable_back_home_1 : N.Reachable (st [0, 1]) x0 :=
-  N.runTrace_sound back_trace_back_home_1 back_trace_back_home_1_ok
+theorem table_back_home_ok :
+    ∀ p, p ∈ table_back_home → N.runTrace p.1 (lookupTrace table_back_home p.1) = some x0 := by decide
 
 /-- Обратимость: из каждого достижимого состояния достижимо x0 (состояний 2). -/
 theorem reversible_back_home (x : State 2) (hx : N.Reachable x0 x) :
     N.Reachable x x0 := by
   have hxC : x ∈ C_back_home := N.mem_of_reachable_of_closed C_back_home closed_back_home (by decide) hx
-  have hx' : x = st [1, 0] ∨ x = st [0, 1] := by simpa [C_back_home] using hxC
-  rcases hx' with rfl | rfl
-  · exact back_reachable_back_home_0
-  · exact back_reachable_back_home_1
+  have hp : ∃ tr, (x, tr) ∈ table_back_home := exists_pair_of_mem_map_fst table_back_home hxC
+  exact N.reaches_of_mem_table table_back_home x0 table_back_home_ok hp
 
 /-- Замкнутое надмножество достижимых состояний (2 шт.). -/
 def C_states : List (State 2) :=

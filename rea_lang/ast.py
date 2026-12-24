@@ -17,6 +17,7 @@ class Reaction:
     prod: tuple[int, ...]
     line: int = 0
     limits: tuple[int, ...] = ()
+    rate: float = 1.0
 
     def pretty(self, species: list[str]) -> str:
         def side(vec: tuple[int, ...]) -> str:
@@ -28,7 +29,8 @@ class Reaction:
                     parts.append(f"{k} {name}")
             return " + ".join(parts) if parts else "0"
 
-        text = f"{self.name}: {side(self.react)} -> {side(self.prod)}"
+        head = self.name + (f" [rate = {self.rate:g}]" if self.rate != 1.0 else "")
+        text = f"{head}: {side(self.react)} -> {side(self.prod)}"
         if self.limits and any(self.limits):
             items = []
             for s, k in zip(species, self.limits):

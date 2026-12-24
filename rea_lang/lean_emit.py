@@ -520,26 +520,23 @@ def _emit_exact(net: Network, claim: Claim, cap: int) -> Certificate:
             path=net.source_path,
         )
     states = res.states
-    if len(states) > 80:
-        raise ReaError(
-            f"check exact строит отдельное доказательство достижимости для каждого состояния; "
-            f"состояний {len(states)} > 80 — используйте check explore",
-            line=claim.line,
-            path=net.source_path,
-        )
-    cname = f"C_{claim.name}"
     traces = [trace_to(res, x) for x in states]
-    lines = _emit_closed_set(net, claim.name, states)
-    for i, (x, tr) in enumerate(zip(states, traces)):
-        lines += [
-            f"def trace_{claim.name}_{i} : List (Fin {net.m}) := {_format_trace(net, tr)}",
-            f"theorem reachable_{claim.name}_{i} : N.Reachable x0 ({_st(x)}) :=",
-            f"  N.runTrace_sound trace_{claim.name}_{i} (by decide)",
-            "",
-        ]
-    disj = " ∨ ".join(f"x = {_st(x)}" for x in states)
-    patterns = " | ".join("rfl" for _ in states)
-    lines += [
+    tname = f"table_{claim.name}"
+    cname = f"C_{claim.name}"
+    rows = ",\n".join(f"    ({_st(x)}, {_format_trace(net, tr)})" for x, tr in zip(states, traces))
+    table_def = "[\n" + rows + "\n  ]" if rows else "[]"
+    lines = [
+        f"/-- Таблица трасс: состояние -> трасса из x0 (состояний {len(states)}). -/",
+        f"def {tname} : List (State {net.n} × List (Fin {net.m})) :=",
+        "  " + table_def,
+        "",
+        f"def {cname} : List (State {net.n}) := {tname}.map Prod.fst",
+        "",
+        f"theorem closed_{claim.name} : N.Closed {cname} := by decide",
+        "",
+        f"theorem {tname}_ok :",
+        f"    ∀ p, p ∈ {tname} → N.runTrace x0 (lookupTrace {tname} p.1) = some p.1 := by decide",
+        "",
         f"/-- Полная характеристика достижимого множества: {len(states)} состояний. -/",
         f"theorem exact_{claim.name} (x : State {net.n}) :",
         f"    N.Reachable x0 x ↔ x ∈ {cname} := by",
@@ -547,11 +544,9 @@ def _emit_exact(net: Network, claim: Claim, cap: int) -> Certificate:
         "  · intro hx",
         f"    exact N.mem_of_reachable_of_closed {cname} closed_{claim.name} (by decide) hx",
         "  · intro hx",
-        f"    have hx' : {disj} := by",
-        f"      simpa [{cname}] using hx",
-        f"    rcases hx' with {patterns}",
+        f"    exact N.reachable_of_mem_table {tname} {tname}_ok "
+        f"(exists_pair_of_mem_map_fst {tname} hx)",
     ]
-    lines += [f"    · exact reachable_{claim.name}_{i}" for i in range(len(states))]
     return Certificate(
         claim,
         f"exact_{claim.name}",
@@ -657,20 +652,9 @@ def _emit_leads_to(net: Network, claim: Claim, cap: int) -> Certificate:
             path=net.source_path,
         )
     states = res.states
-    if len(states) > 80:
-        raise ReaError(
-            f"check leads-to строит разбор по каждому достижимому состоянию; "
-            f"состояний {len(states)} > 80 — ограничьте пространство состояний",
-            line=claim.line,
-            path=net.source_path,
-        )
-    cname = f"C_{claim.name}"
-    q_y = _formula_lean(net, to, "y")
-    lines = _emit_closed_set(net, claim.name, states)
-    branches: list[tuple[bool, int]] = []
-    for i, s in enumerate(states):
-        p_holds = eval_formula(frm, s)
-        if p_holds:
+    entries: list[tuple[tuple[int, ...], list[int]]] = []
+    for s in states:
+        if eval_formula(frm, s):
             sub = Network(net.name, net.species, list(s), net.reactions, [])
             subres = bfs(sub, cap=cap)
             target = None
@@ -692,36 +676,45 @@ def _emit_leads_to(net: Network, claim: Claim, cap: int) -> Certificate:
                     line=claim.line,
                     path=net.source_path,
                 )
-            tr = trace_to(subres, target)
-            tname = f"trace_{claim.name}_{i}"
-            wname = f"witness_{claim.name}_{i}"
-            lines += [
-                f"def {tname} : List (Fin {net.m}) := {_format_trace(net, tr)}",
-                f"theorem {tname}_ok : N.runTrace ({_st(s)}) {tname} = some ({_st(target)}) := by decide",
-                "",
-                f"theorem {wname} : ∃ y : State {net.n}, N.Reachable ({_st(s)}) y ∧ {q_y} :=",
-                f"  ⟨{_st(target)}, N.runTrace_sound {tname} {tname}_ok, by decide⟩",
-                "",
-            ]
-            branches.append((True, i))
+            entries.append((s, trace_to(subres, target)))
         else:
-            branches.append((False, i))
+            entries.append((s, []))
+    tname = f"table_{claim.name}"
+    cname = f"C_{claim.name}"
+    rows = ",\n".join(f"    ({_st(s)}, {_format_trace(net, tr)})" for s, tr in entries)
+    table_def = "[\n" + rows + "\n  ]" if rows else "[]"
     p_x = _formula_lean(net, frm, "x")
-    disj = " ∨ ".join(f"x = {_st(s)}" for s in states)
-    patterns = " | ".join("rfl" for _ in states)
-    lines += [
+    p_p = _formula_lean(net, frm, "p.1")
+    q_y = _formula_lean(net, to, "y")
+    lines = [
+        f"/-- Таблица свидетелей leads-to: для каждого состояния из C — трасса к Q "
+        f"(если P выполнено). -/",
+        f"def {tname} : List (State {net.n} × List (Fin {net.m})) :=",
+        "  " + table_def,
+        "",
+        f"def {cname} : List (State {net.n}) := {tname}.map Prod.fst",
+        "",
+        f"theorem closed_{claim.name} : N.Closed {cname} := by decide",
+        "",
+        f"theorem {tname}_ok :",
+        f"    ∀ p, p ∈ {tname} → ({p_p}) →",
+        f"      (match N.runTrace p.1 (lookupTrace {tname} p.1) with",
+        f"       | some y => decide ({q_y})",
+        f"       | none => false) = true := by decide",
+        "",
         f"/-- {frm_txt} ведёт к {to_txt}: из каждого достижимого состояния с P достижимо Q. -/",
         f"theorem leads_to_{claim.name} (x : State {net.n}) (hx : N.Reachable x0 x)",
         f"    (hP : {p_x}) : ∃ y : State {net.n}, N.Reachable x y ∧ {q_y} := by",
         f"  have hxC : x ∈ {cname} := N.mem_of_reachable_of_closed {cname} closed_{claim.name} (by decide) hx",
-        f"  have hx' : {disj} := by simpa [{cname}] using hxC",
-        f"  rcases hx' with {patterns}",
+        f"  have hp : ∃ tr, (x, tr) ∈ {tname} := exists_pair_of_mem_map_fst {tname} hxC",
+        "  obtain ⟨tr, hmem⟩ := hp",
+        f"  have hh := {tname}_ok (x, tr) hmem hP",
+        f"  cases hrun : N.runTrace x (lookupTrace {tname} x) with",
+        "  | none => simp [hrun] at hh",
+        "  | some y =>",
+        "      refine ⟨y, N.runTrace_sound _ hrun, ?_⟩",
+        "      exact of_decide_eq_true (by simpa [hrun] using hh)",
     ]
-    for flag, i in branches:
-        if flag:
-            lines.append(f"  · exact witness_{claim.name}_{i}")
-        else:
-            lines.append("  · exact absurd hP (by decide)")
     return Certificate(
         claim,
         f"leads_to_{claim.name}",
@@ -741,17 +734,9 @@ def _emit_reversible(net: Network, claim: Claim, cap: int) -> Certificate:
             path=net.source_path,
         )
     states = res.states
-    if len(states) > 80:
-        raise ReaError(
-            f"check reversible строит обратную трассу для каждого состояния; "
-            f"состояний {len(states)} > 80 — слишком много",
-            line=claim.line,
-            path=net.source_path,
-        )
     x0_tuple = tuple(net.init)
-    cname = f"C_{claim.name}"
-    lines = _emit_closed_set(net, claim.name, states)
-    for i, s in enumerate(states):
+    entries: list[tuple[tuple[int, ...], list[int]]] = []
+    for s in states:
         sub = Network(net.name, net.species, list(s), net.reactions, [])
         subres = bfs(sub, stop_at=x0_tuple, cap=cap)
         if not subres.found:
@@ -761,28 +746,31 @@ def _emit_reversible(net: Network, claim: Claim, cap: int) -> Certificate:
                 line=claim.line,
                 path=net.source_path,
             )
-        tr = trace_to(subres, x0_tuple)
-        tname = f"back_trace_{claim.name}_{i}"
-        rname = f"back_reachable_{claim.name}_{i}"
-        lines += [
-            f"def {tname} : List (Fin {net.m}) := {_format_trace(net, tr)}",
-            f"theorem {tname}_ok : N.runTrace ({_st(s)}) {tname} = some x0 := by decide",
-            f"theorem {rname} : N.Reachable ({_st(s)}) x0 :=",
-            f"  N.runTrace_sound {tname} {tname}_ok",
-            "",
-        ]
-    disj = " ∨ ".join(f"x = {_st(s)}" for s in states)
-    patterns = " | ".join("rfl" for _ in states)
-    lines += [
+        entries.append((s, trace_to(subres, x0_tuple)))
+    tname = f"table_{claim.name}"
+    cname = f"C_{claim.name}"
+    rows = ",\n".join(f"    ({_st(s)}, {_format_trace(net, tr)})" for s, tr in entries)
+    table_def = "[\n" + rows + "\n  ]" if rows else "[]"
+    lines = [
+        f"/-- Таблица обратных трасс: из каждого состояния C — трасса в x0. -/",
+        f"def {tname} : List (State {net.n} × List (Fin {net.m})) :=",
+        "  " + table_def,
+        "",
+        f"def {cname} : List (State {net.n}) := {tname}.map Prod.fst",
+        "",
+        f"theorem closed_{claim.name} : N.Closed {cname} := by decide",
+        "",
+        f"theorem {tname}_ok :",
+        f"    ∀ p, p ∈ {tname} → N.runTrace p.1 (lookupTrace {tname} p.1) = some x0 := by decide",
+        "",
         f"/-- Обратимость: из каждого достижимого состояния достижимо x0 "
         f"(состояний {len(states)}). -/",
         f"theorem reversible_{claim.name} (x : State {net.n}) (hx : N.Reachable x0 x) :",
         f"    N.Reachable x x0 := by",
         f"  have hxC : x ∈ {cname} := N.mem_of_reachable_of_closed {cname} closed_{claim.name} (by decide) hx",
-        f"  have hx' : {disj} := by simpa [{cname}] using hxC",
-        f"  rcases hx' with {patterns}",
+        f"  have hp : ∃ tr, (x, tr) ∈ {tname} := exists_pair_of_mem_map_fst {tname} hxC",
+        f"  exact N.reaches_of_mem_table {tname} x0 {tname}_ok hp",
     ]
-    lines += [f"  · exact back_reachable_{claim.name}_{i}" for i in range(len(states))]
     return Certificate(
         claim,
         f"reversible_{claim.name}",

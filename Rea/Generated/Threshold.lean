@@ -163,27 +163,20 @@ theorem converge_final :
   ⟨N.no_infinite_run (st [3, 1, 1]) 1 isRanking_final,
    fun x hx hd => N.deadlock_unique_of_closed C_final closed_final (by decide) unique_final hx hd⟩
 
-/-- Замкнутое надмножество достижимых состояний (3 шт.). -/
-def C_states_exact : List (State 3) :=
+/-- Таблица трасс: состояние -> трасса из x0 (состояний 3). -/
+def table_states_exact : List (State 3 × List (Fin 1)) :=
   [
-    st [3, 0, 0],
-    st [2, 1, 1],
-    st [1, 2, 2]
+    (st [3, 0, 0], []),
+    (st [2, 1, 1], [0]),
+    (st [1, 2, 2], [0, 0])
   ]
+
+def C_states_exact : List (State 3) := table_states_exact.map Prod.fst
 
 theorem closed_states_exact : N.Closed C_states_exact := by decide
 
-def trace_states_exact_0 : List (Fin 1) := []
-theorem reachable_states_exact_0 : N.Reachable x0 (st [3, 0, 0]) :=
-  N.runTrace_sound trace_states_exact_0 (by decide)
-
-def trace_states_exact_1 : List (Fin 1) := [0]
-theorem reachable_states_exact_1 : N.Reachable x0 (st [2, 1, 1]) :=
-  N.runTrace_sound trace_states_exact_1 (by decide)
-
-def trace_states_exact_2 : List (Fin 1) := [0, 0]
-theorem reachable_states_exact_2 : N.Reachable x0 (st [1, 2, 2]) :=
-  N.runTrace_sound trace_states_exact_2 (by decide)
+theorem table_states_exact_ok :
+    ∀ p, p ∈ table_states_exact → N.runTrace x0 (lookupTrace table_states_exact p.1) = some p.1 := by decide
 
 /-- Полная характеристика достижимого множества: 3 состояний. -/
 theorem exact_states_exact (x : State 3) :
@@ -192,12 +185,7 @@ theorem exact_states_exact (x : State 3) :
   · intro hx
     exact N.mem_of_reachable_of_closed C_states_exact closed_states_exact (by decide) hx
   · intro hx
-    have hx' : x = st [3, 0, 0] ∨ x = st [2, 1, 1] ∨ x = st [1, 2, 2] := by
-      simpa [C_states_exact] using hx
-    rcases hx' with rfl | rfl | rfl
-    · exact reachable_states_exact_0
-    · exact reachable_states_exact_1
-    · exact reachable_states_exact_2
+    exact N.reachable_of_mem_table table_states_exact table_states_exact_ok (exists_pair_of_mem_map_fst table_states_exact hx)
 
 /-- Замкнутое надмножество достижимых состояний (3 шт.). -/
 def C_states : List (State 3) :=

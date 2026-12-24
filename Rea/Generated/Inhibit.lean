@@ -204,49 +204,39 @@ theorem inevitable_complete :
     C_complete closed_complete (by decide) inevitableDeadlocks_complete
     isInevitableRank_complete
 
-/-- Замкнутое надмножество достижимых состояний (6 шт.). -/
-def C_advance : List (State 3) :=
+/-- Таблица свидетелей leads-to: для каждого состояния из C — трасса к Q (если P выполнено). -/
+def table_advance : List (State 3 × List (Fin 2)) :=
   [
-    st [2, 0, 0],
-    st [1, 1, 0],
-    st [1, 0, 1],
-    st [0, 2, 0],
-    st [0, 1, 1],
-    st [0, 0, 2]
+    (st [2, 0, 0], [0]),
+    (st [1, 1, 0], []),
+    (st [1, 0, 1], []),
+    (st [0, 2, 0], []),
+    (st [0, 1, 1], []),
+    (st [0, 0, 2], [])
   ]
+
+def C_advance : List (State 3) := table_advance.map Prod.fst
 
 theorem closed_advance : N.Closed C_advance := by decide
 
-def trace_advance_0 : List (Fin 2) := [0]
-theorem trace_advance_0_ok : N.runTrace (st [2, 0, 0]) trace_advance_0 = some (st [1, 1, 0]) := by decide
-
-theorem witness_advance_0 : ∃ y : State 3, N.Reachable (st [2, 0, 0]) y ∧ (N.lin (coef [0, 1, 1]) y ≥ (N.lin (coef [0, 0, 0]) y + (1))) :=
-  ⟨st [1, 1, 0], N.runTrace_sound trace_advance_0 trace_advance_0_ok, by decide⟩
-
-def trace_advance_1 : List (Fin 2) := []
-theorem trace_advance_1_ok : N.runTrace (st [1, 1, 0]) trace_advance_1 = some (st [1, 1, 0]) := by decide
-
-theorem witness_advance_1 : ∃ y : State 3, N.Reachable (st [1, 1, 0]) y ∧ (N.lin (coef [0, 1, 1]) y ≥ (N.lin (coef [0, 0, 0]) y + (1))) :=
-  ⟨st [1, 1, 0], N.runTrace_sound trace_advance_1 trace_advance_1_ok, by decide⟩
-
-def trace_advance_2 : List (Fin 2) := []
-theorem trace_advance_2_ok : N.runTrace (st [1, 0, 1]) trace_advance_2 = some (st [1, 0, 1]) := by decide
-
-theorem witness_advance_2 : ∃ y : State 3, N.Reachable (st [1, 0, 1]) y ∧ (N.lin (coef [0, 1, 1]) y ≥ (N.lin (coef [0, 0, 0]) y + (1))) :=
-  ⟨st [1, 0, 1], N.runTrace_sound trace_advance_2 trace_advance_2_ok, by decide⟩
+theorem table_advance_ok :
+    ∀ p, p ∈ table_advance → ((N.lin (coef [1, 0, 0]) p.1 > N.lin (coef [0, 0, 0]) p.1)) →
+      (match N.runTrace p.1 (lookupTrace table_advance p.1) with
+       | some y => decide ((N.lin (coef [0, 1, 1]) y ≥ (N.lin (coef [0, 0, 0]) y + (1))))
+       | none => false) = true := by decide
 
 /-- A > 0 ведёт к B + I >= 1: из каждого достижимого состояния с P достижимо Q. -/
 theorem leads_to_advance (x : State 3) (hx : N.Reachable x0 x)
     (hP : (N.lin (coef [1, 0, 0]) x > N.lin (coef [0, 0, 0]) x)) : ∃ y : State 3, N.Reachable x y ∧ (N.lin (coef [0, 1, 1]) y ≥ (N.lin (coef [0, 0, 0]) y + (1))) := by
   have hxC : x ∈ C_advance := N.mem_of_reachable_of_closed C_advance closed_advance (by decide) hx
-  have hx' : x = st [2, 0, 0] ∨ x = st [1, 1, 0] ∨ x = st [1, 0, 1] ∨ x = st [0, 2, 0] ∨ x = st [0, 1, 1] ∨ x = st [0, 0, 2] := by simpa [C_advance] using hxC
-  rcases hx' with rfl | rfl | rfl | rfl | rfl | rfl
-  · exact witness_advance_0
-  · exact witness_advance_1
-  · exact witness_advance_2
-  · exact absurd hP (by decide)
-  · exact absurd hP (by decide)
-  · exact absurd hP (by decide)
+  have hp : ∃ tr, (x, tr) ∈ table_advance := exists_pair_of_mem_map_fst table_advance hxC
+  obtain ⟨tr, hmem⟩ := hp
+  have hh := table_advance_ok (x, tr) hmem hP
+  cases hrun : N.runTrace x (lookupTrace table_advance x) with
+  | none => simp [hrun] at hh
+  | some y =>
+      refine ⟨y, N.runTrace_sound _ hrun, ?_⟩
+      exact of_decide_eq_true (by simpa [hrun] using hh)
 
 /-- Замкнутое надмножество достижимых состояний (6 шт.). -/
 def C_states : List (State 3) :=

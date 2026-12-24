@@ -227,6 +227,25 @@ class ParserTests(unittest.TestCase):
         self.assertFalse(enabled(net, 1, (3, 3, 1)))
         self.assertFalse(enabled(net, 1, (3, 2, 2)))
 
+    def test_rates_parse(self) -> None:
+        net = parse_text(
+            """
+            network R
+            species A, B
+            init A = 1, B = 0
+            reaction make [rate = 2.5]: A -> B
+            reaction [rate = 0.5]: B -> A
+            """
+        )
+        self.assertEqual(net.reactions[0].name, "make")
+        self.assertEqual(net.reactions[0].rate, 2.5)
+        self.assertEqual(net.reactions[1].rate, 0.5)
+        self.assertEqual(net.reactions[1].name, "r2")
+        with self.assertRaises(ReaError):
+            parse_text(
+                "network R\nspecies A\nreaction r [rate = 0]: A -> A\n"
+            )
+
     def test_predicate_claims_emit(self) -> None:
         net = parse_text(AUTOCAT + "check reachable-if has_c: C >= 1\n")
         em = emit_lean(net)
@@ -388,7 +407,8 @@ class EmitTests(unittest.TestCase):
         thr = parse_file(str(ROOT / "examples" / "threshold.rea"))
         em = emit_lean(thr)
         self.assertIn("theorem exact_states_exact", em.code)
-        self.assertIn("theorem reachable_states_exact_0", em.code)
+        self.assertIn("def table_states_exact", em.code)
+        self.assertIn("theorem table_states_exact_ok", em.code)
         self.assertIn("theorem can_fire_fire_r", em.code)
         siphon = parse_file(str(ROOT / "examples" / "siphon.rea"))
         em2 = emit_lean(siphon)
@@ -419,7 +439,8 @@ class EmitTests(unittest.TestCase):
         sw = parse_file(str(ROOT / "examples" / "switch.rea"))
         em = emit_lean(sw)
         self.assertIn("theorem reversible_back_home", em.code)
-        self.assertIn("back_reachable_back_home_0", em.code)
+        self.assertIn("def table_back_home", em.code)
+        self.assertIn("table_back_home_ok", em.code)
         # autocat is not reversible: deadlock has no path back to x0
         ac = parse_file(str(ROOT / "examples" / "autocat.rea"))
         txt = (ROOT / "examples" / "autocat.rea").read_text(encoding="utf-8")
@@ -469,7 +490,8 @@ class EmitTests(unittest.TestCase):
         net = parse_file(str(ROOT / "examples" / "switch.rea"))
         em = emit_lean(net)
         self.assertIn("theorem leads_to_from_b_to_a", em.code)
-        self.assertIn("theorem witness_from_b_to_a_1", em.code)
+        self.assertIn("def table_from_b_to_a", em.code)
+        self.assertIn("theorem table_from_b_to_a_ok", em.code)
         # Q is not reachable from a P-state
         bad = parse_text(
             "network Bad\n"

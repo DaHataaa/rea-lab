@@ -532,7 +532,7 @@ def simulate(net: Network, steps: int = 20, seed: int | None = None) -> list[tup
                     prop *= comb(x[i], a)
             if ok and prop > 0:
                 candidates.append(r)
-                weights.append(float(prop))
+                weights.append(float(prop) * float(rxn.rate))
         if not candidates:
             break
         r = rng.choices(candidates, weights=weights, k=1)[0]
