@@ -12,6 +12,7 @@ import type {
   ModelFile,
   ParseResult,
   ReleaseAsset,
+  SimulationResult,
   StateSpaceResult,
   UpdateInfo,
   VerifyResult,
@@ -53,6 +54,7 @@ import {
 } from "lucide-react";
 import { ModelGraph } from "./ModelGraph";
 import { ResizeHandle } from "./ResizeHandle";
+import { SimulationChart } from "./SimulationChart";
 import { StateGraph } from "./StateGraph";
 import {
   registerReaIntelligence,
@@ -175,7 +177,8 @@ function App() {
   const [installMessage, setInstallMessage] = useState("");
   const [simSteps, setSimSteps] = useState(20);
   const [simSeed, setSimSeed] = useState(1);
-  const [simOutput, setSimOutput] = useState("");
+  const [simulation, setSimulation] = useState<SimulationResult | null>(null);
+  const [simError, setSimError] = useState("");
   const [simBusy, setSimBusy] = useState(false);
   const [space, setSpace] = useState<StateSpaceResult | null>(null);
   const [spaceBusy, setSpaceBusy] = useState(false);
@@ -360,6 +363,8 @@ function App() {
         setSpacePath("");
         setSelectedState(null);
         setHighlightCycle(false);
+        setSimulation(null);
+        setSimError("");
         setInitIndex(0);
         setSpaceError("");
         setCertDoc(null);
@@ -553,22 +558,22 @@ function App() {
 
   const runSimulation = useCallback(async () => {
     if (!selectedPath) return;
-    if (dirty && !(await saveCurrent())) return;
     setSimBusy(true);
-    setSimOutput("");
+    setSimError("");
     try {
-      const out = await invoke<string>("run_simulation_preview", {
-        path: selectedPath,
+      const result = await invoke<SimulationResult>("simulate_trace", {
+        source: content,
         steps: simSteps,
         seed: simSeed,
       });
-      setSimOutput(out);
+      setSimulation(result);
     } catch (error) {
-      setSimOutput(`Ошибка симуляции: ${String(error)}`);
+      setSimError(String(error));
+      setSimulation(null);
     } finally {
       setSimBusy(false);
     }
-  }, [dirty, saveCurrent, selectedPath, simSeed, simSteps]);
+  }, [content, selectedPath, simSeed, simSteps]);
 
   const handleVerify = useCallback(async () => {
     if (!selectedPath) return;
@@ -1633,23 +1638,82 @@ function App() {
               )}
 
               {panel === "time" && (
-                <div className="placeholder-panel">
-                  <div className="time-grid">
-                    <div className="next-card">
-                      <div className="next-card-title">
-                        <Microscope size={15} /> Time Lab · скорости
+                <div className="time-panel">
+                  <div className="time-toolbar">
+                    <div className="time-toolbar-title">
+                      <Microscope size={15} /> Time Lab · Gillespie
+                    </div>
+                    <div className="sim-controls">
+                      <label>
+                        Шагов
+                        <input
+                          type="number"
+                          min={1}
+                          max={5000}
+                          value={simSteps}
+                          onChange={(e) => setSimSteps(Number(e.target.value) || 1)}
+                        />
+                      </label>
+                      <label>
+                        Seed
+                        <input
+                          type="number"
+                          value={simSeed}
+                          onChange={(e) => setSimSeed(Number(e.target.value) || 0)}
+                        />
+                      </label>
+                      <button
+                        className="btn primary"
+                        onClick={() => void runSimulation()}
+                        disabled={!selectedPath || simBusy}
+                      >
+                        {simBusy ? <Loader2 size={14} className="spin" /> : <Play size={14} />}
+                        Запустить
+                      </button>
+                    </div>
+                    {simulation && (
+                      <div className="state-chips">
+                        <span className="stat-chip">{simulation.trace.length - 1} events</span>
+                        <span className="stat-chip">t = {simulation.totalTime.toFixed(2)}</span>
+                        <span className={`stat-chip ${simulation.deadlocked ? "warn" : ""}`}>
+                          {simulation.deadlocked ? "deadlock" : "steps limit"}
+                        </span>
+                        <span className="stat-chip">seed {simulation.seed}</span>
                       </div>
-                      <p>
-                        Редактор читает <code>rate = r</code> из реакций. Ниже — быстрый
-                        детерминированный Gillespie-прогон через существующий <code>rea_lang sim</code>;
-                        полноценные CTMC/ODE-графики — следующий слой.
-                      </p>
+                    )}
+                  </div>
+
+                  {simError && (
+                    <div className="state-error">
+                      <AlertTriangle size={14} /> {simError}
+                    </div>
+                  )}
+
+                  <div className="time-main">
+                    <div className="time-chart-card">
+                      {simulation ? (
+                        <SimulationChart simulation={simulation} />
+                      ) : (
+                        <div className="time-chart-empty">
+                          <Microscope size={22} />
+                          <p>
+                            Нажми «Запустить», чтобы получить Gillespie-трассу и график
+                            концентраций видов во времени. Скорости берутся из{" "}
+                            <code>rate = r</code> реакций.
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                    <aside className="time-side">
+                      <div className="section-kicker">
+                        <FlaskConical size={12} /> Скорости
+                      </div>
                       {rates.length === 0 ? (
-                        <div className="empty-note">Открой модель с реакциями, чтобы увидеть скорости.</div>
+                        <div className="empty-note">Открой модель с реакциями.</div>
                       ) : (
                         <div className="rate-list">
                           {rates.map((r) => (
-                            <div className="rate-row" key={r.name}>
+                            <div className="rate-row compact" key={r.name}>
                               <span className="rate-name">{r.name}</span>
                               <div className="rate-track">
                                 <div className="rate-fill" style={{ width: `${r.pct}%` }} />
@@ -1659,50 +1723,33 @@ function App() {
                           ))}
                         </div>
                       )}
-                    </div>
-                    <div className="next-card sim-card">
-                      <div className="next-card-title">
-                        <Play size={15} /> Gillespie preview
-                      </div>
-                      <div className="sim-controls">
-                        <label>
-                          Шагов
-                          <input
-                            type="number"
-                            min={1}
-                            max={500}
-                            value={simSteps}
-                            onChange={(e) => setSimSteps(Number(e.target.value) || 1)}
-                          />
-                        </label>
-                        <label>
-                          Seed
-                          <input
-                            type="number"
-                            value={simSeed}
-                            onChange={(e) => setSimSeed(Number(e.target.value) || 0)}
-                          />
-                        </label>
-                        <button
-                          className="btn primary"
-                          onClick={() => void runSimulation()}
-                          disabled={!selectedPath || simBusy}
-                        >
-                          {simBusy ? <Loader2 size={14} className="spin" /> : <Play size={14} />}
-                          Запустить
-                        </button>
-                      </div>
-                      {simOutput ? (
-                        <pre className="sim-output">{simOutput}</pre>
-                      ) : (
-                        <div className="empty-note">
-                          Нажми «Запустить», чтобы получить трассу Гиллеспи с выбранным seed.
-                        </div>
+                      {simulation && (
+                        <>
+                          <div className="section-kicker sim-events-kicker">
+                            <Play size={12} /> События
+                            <span className="kicker-count">
+                              {simulation.trace.length - 1}
+                            </span>
+                          </div>
+                          <div className="sim-events">
+                            {simulation.trace.slice(1).map((step, idx) => (
+                              <div className="sim-event" key={`${step.step}-${idx}`}>
+                                <span className="sim-event-step">#{step.step}</span>
+                                <b>{step.reactionName ?? "—"}</b>
+                                <code>{step.state.join(",")}</code>
+                                <span className="sim-event-time">
+                                  {step.time.toFixed(2)}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </>
                       )}
-                    </div>
+                    </aside>
                   </div>
                 </div>
               )}
+
             </div>
           </section>
         </main>

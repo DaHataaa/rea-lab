@@ -867,7 +867,8 @@ JupyterLab удобен для ноутбуков, но не является ID
 - **Центр обновлений**: автопроверка GitHub Releases при запуске, badge
   `Update vX.Y.Z`, кнопка «Обновить сейчас» (пассивная установка + автоперезапуск
   через NSIS `/P /UPDATE /R`, либо passive MSI) и ручное скачивание в `Downloads`;
-  **Time Lab** — Gillespie preview через `rea_lang sim`;
+  **Time Lab 2.0** — Rust Gillespie-симуляция и интерактивный ECharts-график
+  концентраций видов во времени с панелью событий;
 - **Новая модель из шаблона** (`+` / `Ctrl+N`) с созданием в `solutions/` и
   мгновенным открытием;
 - **State Space Explorer**: Rust-парсер полной модели и BFS достижимых
@@ -883,7 +884,7 @@ JupyterLab удобен для ноутбуков, но не является ID
 
 Подробности запуска, установленного окружения и локального GNU/LLVM workaround —
 в [`studio/README.md`](studio/README.md). Актуальный упакованный релиз:
-[Rea Studio v0.12.0](https://github.com/DaHataaa/rea-lab/releases/tag/v0.12.0)
+[Rea Studio v0.13.0](https://github.com/DaHataaa/rea-lab/releases/tag/v0.13.0)
 (MSI, NSIS setup perMachine в Program Files, portable zip + встроенный центр обновлений).
 
 ---

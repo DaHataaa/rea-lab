@@ -17,7 +17,7 @@ pub struct GuardModel {
     pub rhs: i64,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ReactionModel {
     pub name: String,
@@ -25,6 +25,7 @@ pub struct ReactionModel {
     pub prod: Vec<u32>,
     pub limits: Vec<u32>,
     pub guards: Vec<GuardModel>,
+    pub rate: f64,
 }
 
 #[derive(Debug, Clone)]
@@ -342,6 +343,7 @@ fn parse_reaction_line(
     };
     let after = content.strip_prefix(keyword).unwrap_or("").trim_start();
     let mut header_name: Option<String> = None;
+    let mut rate = 1.0f64;
     let mut body = after.to_string();
     if let Some(colon) = after.find(':') {
         let arrow = after.find("->");
@@ -351,6 +353,18 @@ fn parse_reaction_line(
             let name_part = head.split('[').next().unwrap_or("").trim();
             if !name_part.is_empty() {
                 header_name = Some(name_part.to_string());
+            }
+            if let Some(bracket) = head.find('[') {
+                if let Some(end) = head[bracket..].find(']') {
+                    let inside = &head[bracket + 1..bracket + end];
+                    if let Some(eq) = inside.find('=') {
+                        if let Ok(parsed) = inside[eq + 1..].trim().parse::<f64>() {
+                            if parsed > 0.0 {
+                                rate = parsed;
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -388,6 +402,7 @@ fn parse_reaction_line(
         prod,
         limits,
         guards,
+        rate,
     });
 }
 
@@ -715,6 +730,142 @@ pub fn explore_state_space(
     })
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SimStep {
+    pub step: usize,
+    pub reaction: Option<usize>,
+    pub reaction_name: Option<String>,
+    pub state: Vec<u64>,
+    pub time: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SimulationResult {
+    pub network: String,
+    pub species: Vec<String>,
+    pub trace: Vec<SimStep>,
+    pub total_time: f64,
+    pub deadlocked: bool,
+    pub requested_steps: usize,
+    pub seed: u64,
+}
+
+struct SimRng {
+    state: u64,
+}
+
+impl SimRng {
+    fn new(seed: u64) -> Self {
+        Self {
+            state: seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407),
+        }
+    }
+    fn next_u64(&mut self) -> u64 {
+        let mut x = self.state;
+        x ^= x >> 12;
+        x ^= x << 25;
+        x ^= x >> 27;
+        self.state = x;
+        x.wrapping_mul(2685821657736338717)
+    }
+    fn next_f64(&mut self) -> f64 {
+        (self.next_u64() >> 11) as f64 / ((1u64 << 53) as f64)
+    }
+}
+
+fn comb_f64(n: u64, k: u32) -> f64 {
+    if k == 0 {
+        return 1.0;
+    }
+    if n < k as u64 {
+        return 0.0;
+    }
+    let kk = (k as u64).min(n - k as u64) as u64;
+    let mut result = 1.0f64;
+    for i in 0..kk {
+        result *= (n - i) as f64 / (i + 1) as f64;
+    }
+    result
+}
+
+/// Gillespie stochastic simulation on the Rust engine model (combinatorial
+/// propensities, same rule as the Python reference `rea_lang sim`), with
+/// explicit time stamps and structured trace for Studio charts.
+pub fn simulate_gillespie(
+    source: &str,
+    steps: usize,
+    seed: Option<u64>,
+) -> Result<SimulationResult, String> {
+    let model = parse_model(source)?;
+    let requested_steps = steps.clamp(1, 5000);
+    let actual_seed = seed.unwrap_or(1);
+    let mut rng = SimRng::new(actual_seed ^ 0x9e3779b97f4a7c15);
+    let mut state = model.inits[0].clone();
+    let mut trace = vec![SimStep {
+        step: 0,
+        reaction: None,
+        reaction_name: None,
+        state: state.clone(),
+        time: 0.0,
+    }];
+    let mut time = 0.0f64;
+    let mut deadlocked = false;
+    for step in 1..=requested_steps {
+        let mut candidates: Vec<(usize, f64)> = Vec::new();
+        for (ri, rxn) in model.reactions.iter().enumerate() {
+            if !enabled(&model, rxn, &state) {
+                continue;
+            }
+            let mut propensity = 1.0f64;
+            for (i, &a) in rxn.react.iter().enumerate() {
+                if a > 0 {
+                    propensity *= comb_f64(state[i], a);
+                }
+            }
+            let weight = propensity * rxn.rate;
+            if weight > 0.0 {
+                candidates.push((ri, weight));
+            }
+        }
+        let total: f64 = candidates.iter().map(|(_, w)| *w).sum();
+        if candidates.is_empty() || total <= 0.0 {
+            deadlocked = true;
+            break;
+        }
+        let u = rng.next_f64().max(1e-12);
+        time += -u.ln() / total;
+        let mut target = rng.next_f64() * total;
+        let mut chosen = candidates.last().map(|(ri, _)| *ri).unwrap_or(0);
+        for (ri, weight) in &candidates {
+            if target <= *weight {
+                chosen = *ri;
+                break;
+            }
+            target -= *weight;
+        }
+        let rxn = &model.reactions[chosen];
+        state = fire(&model, rxn, &state);
+        trace.push(SimStep {
+            step,
+            reaction: Some(chosen),
+            reaction_name: Some(rxn.name.clone()),
+            state: state.clone(),
+            time,
+        });
+    }
+    Ok(SimulationResult {
+        network: model.name,
+        species: model.species,
+        trace,
+        total_time: time,
+        deadlocked,
+        requested_steps,
+        seed: actual_seed,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -774,6 +925,36 @@ mod tests {
         let graph = explore_state_space(src, 5, 0).unwrap();
         assert_eq!(graph.states.len(), 5);
         assert!(graph.truncated);
+    }
+
+    #[test]
+    fn simulates_switch_deterministically() {
+        let sim = simulate_gillespie(SWITCH, 12, Some(42)).unwrap();
+        assert_eq!(sim.trace.len(), 13);
+        assert!(!sim.deadlocked);
+        assert!(sim.total_time > 0.0);
+        for step in &sim.trace {
+            assert_eq!(step.state.iter().sum::<u64>(), 1);
+        }
+        assert!(sim.trace[1].reaction_name.is_some());
+        let again = simulate_gillespie(SWITCH, 12, Some(42)).unwrap();
+        assert_eq!(sim.trace, again.trace);
+    }
+
+    #[test]
+    fn simulation_reaches_guard_deadlock() {
+        let src = r#"
+            network Threshold
+            species A, B, C
+            init A = 3, B = 0, C = 0
+            reaction r [rate = 2]: A -> B + C unless C >= 2
+        "#;
+        let sim = simulate_gillespie(src, 10, Some(7)).unwrap();
+        assert!(sim.deadlocked);
+        assert_eq!(sim.trace.len(), 3); // initial + two firings, then blocked
+        assert_eq!(sim.trace.last().unwrap().state, vec![1, 2, 2]);
+        let model = parse_model(src).unwrap();
+        assert_eq!(model.reactions[0].rate, 2.0);
     }
 
     #[test]

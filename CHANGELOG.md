@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.13.0 — 2026-12-24
+
+- **Time Lab 2.0 — наглядная визуализация**: Rust-движок `rea-engine` теперь
+  сам запускает Gillespie-симуляцию (комбинаторные propensity, ставки `rate`,
+  `unless`/`when`, явные временные метки, seed) и возвращает структурированную
+  трассу `SimulationResult`.
+- В Studio: интерактивный график концентраций видов во времени на **ECharts**
+  (step-lines, tooltip, legend, авто-resize), панель событий (шаг, реакция,
+  состояние, время), badges `events / t / deadlock|steps limit / seed`,
+  сохранение скорости и deadlock-статуса.
+- Rust-парсер модели теперь читает `[rate = r]`; добавлены тесты
+  детерминированной симуляции и достижения guard-deadlock.
+- Version bump 0.13.0, docs, packaged release.
+
 ## 0.12.0 — 2026-12-24
 
 - **State Space witnesses**: при выборе состояния Studio строит кратчайший путь

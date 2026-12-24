@@ -164,6 +164,24 @@ export interface StateEdge {
   reactionName: string;
 }
 
+export interface SimStep {
+  step: number;
+  reaction: number | null;
+  reactionName: string | null;
+  state: number[];
+  time: number;
+}
+
+export interface SimulationResult {
+  network: string;
+  species: string[];
+  trace: SimStep[];
+  totalTime: number;
+  deadlocked: boolean;
+  requestedSteps: number;
+  seed: number;
+}
+
 export interface StateCycle {
   nodes: number[];
   edges: number[];

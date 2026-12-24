@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use rea_engine::{ParseResult, StateSpaceResult};
+use rea_engine::{ParseResult, SimulationResult, StateSpaceResult};
 use rea_lean_bridge::{AxiomAuditResult, CheckCertResult, VerifyResult};
 use rea_updater::{DownloadResult, InstallNowResult, UpdateInfo};
 use serde::{Deserialize, Serialize};
@@ -245,6 +245,20 @@ async fn explore_state_space(
 }
 
 #[tauri::command]
+async fn simulate_trace(
+    source: String,
+    steps: Option<u32>,
+    seed: Option<u64>,
+) -> Result<SimulationResult, String> {
+    let steps = steps.unwrap_or(20).clamp(1, 5000) as usize;
+    tauri::async_runtime::spawn_blocking(move || {
+        rea_engine::simulate_gillespie(&source, steps, seed)
+    })
+    .await
+    .map_err(|e| format!("simulation task failed: {e}"))?
+}
+
+#[tauri::command]
 fn run_simulation_preview(path: String, steps: u32, seed: Option<u32>) -> Result<String, String> {
     let root = root();
     let target = Path::new(&path);
@@ -374,6 +388,17 @@ mod tests {
         assert!(!out.is_empty());
         assert!(out.to_lowercase().contains("switch") || out.contains("A") || out.contains("B"));
     }
+
+    #[test]
+    fn structured_simulation_trace_works() {
+        let source = read_model("examples/switch.rea".into()).unwrap();
+        let sim = tauri::async_runtime::block_on(simulate_trace(source, Some(8), Some(3)))
+            .expect("simulate_trace should work");
+        assert_eq!(sim.trace.len(), 9);
+        assert!(!sim.deadlocked);
+        assert!(sim.total_time > 0.0);
+        assert_eq!(sim.species.len(), 2);
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -397,6 +422,7 @@ pub fn run() {
             quit_app,
             create_model,
             explore_state_space,
+            simulate_trace,
             run_simulation_preview
         ])
         .run(tauri::generate_context!())
