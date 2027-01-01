@@ -111,6 +111,194 @@ class ParserTests(unittest.TestCase):
             parse_text("network T\nspecies A\nreaction A -> A\n/* never closed\n")
         self.assertIn("незакрытый", ctx.exception.message)
 
+    def test_compact_programming_syntax(self) -> None:
+        """Rea 2 ergonomics: model/braces/semicolons, shorthand reactions, @rate, top-level claims."""
+        net = parse_text(
+            """
+            // one compact block, no repeated `reaction`/`check` keywords
+            model Switch {
+              species A, B,;
+              init: A = 1;
+              toB: A -> B @ 0.5;
+              toA: B -> A @ 0.5;
+              invariant total: A + B = 1;
+              always safe: A + B <= 1 && !(A > 1);
+              deadlock-free;
+              reachable other: B = 1;
+              unreachable both: A = 1, B = 1;
+              explore states;
+            }
+            """
+        )
+        self.assertEqual(net.name, "Switch")
+        self.assertEqual(net.species, ["A", "B"])
+        self.assertEqual(net.init, [1, 0])
+        self.assertEqual([r.name for r in net.reactions], ["toB", "toA"])
+        self.assertAlmostEqual(net.reactions[0].rate, 0.5)
+        self.assertEqual(
+            [c.kind for c in net.claims],
+            ["invariant", "always", "deadlock-free", "reachable", "unreachable", "explore"],
+        )
+        self.assertEqual(net.claims[3].payload, {"target": (0, 1)})
+        self.assertEqual(net.claims[4].payload, {"target": (1, 1)})
+
+        # Entire model on one line, including `model`, braces and `;`.
+        one_line = parse_text(
+            "model One { species A, B; init A = 1; r: A -> B @ 2; "
+            "s: B -> A @ 2; invariant total: A + B = 1; reachable other: B = 1; deadlock-free; }"
+        )
+        self.assertEqual(one_line.name, "One")
+        self.assertEqual([r.name for r in one_line.reactions], ["r", "s"])
+        self.assertEqual([r.rate for r in one_line.reactions], [2.0, 2.0])
+
+    def test_compact_syntax_matches_classic_ast(self) -> None:
+        classic = parse_text(
+            """
+            network Switch
+            species A, B
+            init A = 1, B = 0
+            reaction toB [rate = 0.5]: A -> B
+            reaction toA [rate = 0.5]: B -> A
+            check invariant total: A + B = 1
+            check always safe: A + B <= 1 and not (A > 1)
+            check deadlock-free
+            check reachable other: 0, 1
+            check unreachable both: 1, 1
+            check explore states
+            """
+        )
+        compact = parse_text(
+            """
+            model Switch {
+              species A, B;
+              init A = 1;
+              toB: A -> B @ 0.5;
+              toA: B -> A @ 0.5;
+              invariant total: A + B = 1;
+              always safe: A + B <= 1 && !(A > 1);
+              deadlock-free;
+              reachable other: B = 1;
+              unreachable both: A = 1, B = 1;
+              explore states;
+            }
+            """
+        )
+        self.assertEqual(compact.name, classic.name)
+        self.assertEqual(compact.species, classic.species)
+        self.assertEqual(compact.init, classic.init)
+        self.assertEqual(compact.extra_inits, classic.extra_inits)
+        self.assertEqual(
+            [(r.name, r.react, r.prod, r.limits, r.guards, r.rate) for r in compact.reactions],
+            [(r.name, r.react, r.prod, r.limits, r.guards, r.rate) for r in classic.reactions],
+        )
+        self.assertEqual(
+            [(c.kind, c.name, c.payload) for c in compact.claims],
+            [(c.kind, c.name, c.payload) for c in classic.claims],
+        )
+        self.assertIn("Switch", emit_lean(compact).code)
+
+    def test_line_continuation_and_programmer_boolean_ops(self) -> None:
+        net = parse_text(
+            """
+            model Lines {
+              species A, B;
+              init A = 2;
+              grow: A -> 2 B \\
+                 when A + B <= 3;
+              always bound: A + B <= 4 \\
+                 && A >= 0;
+              always not_over: !(B > 4) || A = 0;
+              explore states;
+            }
+            """
+        )
+        self.assertEqual(net.reactions[0].name, "grow")
+        self.assertEqual(len(net.reactions[0].guards), 1)
+        self.assertEqual([c.name for c in net.claims], ["bound", "not_over", "states"])
+
+    def test_scenario_sweep_step_and_trailing_commas(self) -> None:
+        net = parse_text(
+            """
+            model Sweep {
+              species A, B;
+              scenario low: A = k, B = 0, for k in 1..5 step 2;
+              init: A = 0, B = 0,;
+              r: A -> B;
+              always safe: A + B <= 5;
+              explore states;
+            }
+            """
+        )
+        self.assertEqual(net.init, [1, 0])
+        self.assertEqual(net.extra_inits, [[3, 0], [5, 0], [0, 0]])
+
+        # Scenario without an explicit name and optional colon after init.
+        named = parse_text(
+            """
+            model Named {
+              species A, B;
+              scenario high: A = 2, B = 1;
+              init: A = 1;
+              r: A -> B;
+              explore states;
+            }
+            """
+        )
+        self.assertEqual(named.init, [2, 1])
+        self.assertEqual(named.extra_inits, [[1, 0]])
+
+        unnamed = parse_text(
+            "model Unnamed { species A, B; scenario: A = 1; r: A -> B; explore states; }"
+        )
+        self.assertEqual(unnamed.init, [1, 0])
+
+    def test_named_states_and_converge_disambiguation(self) -> None:
+        net = parse_text(
+            AUTOCAT
+            + """
+            check reachable product_named: A = 1, B = 0, C = 1;
+            check unreachable too_much_named: C = 3;
+            check unique-deadlock finish_named: A = 1, C = 1;
+            check converge named_target: auto -> A = 1, C = 1;
+            check converge formula_target: auto -> A = 1;
+            """
+        )
+        by_name = {c.name: c for c in net.claims}
+        self.assertEqual(by_name["product_named"].payload, {"target": (1, 0, 1)})
+        self.assertEqual(by_name["too_much_named"].payload, {"target": (0, 0, 3)})
+        self.assertEqual(by_name["finish_named"].payload, {"target": (1, 0, 1)})
+        self.assertEqual(by_name["named_target"].payload["target"], (1, 0, 1))
+        # A single bare `A = 1` in converge stays a formula target, not a state.
+        self.assertIn("formula", by_name["formula_target"].payload)
+
+        pair = parse_text(
+            """
+            model Pair {
+              species A, B;
+              init A = 1;
+              r: A -> B;
+              check converge paren_target: auto -> (B = 1);
+            }
+            """
+        )
+        # Explicit parentheses force a single assignment to be a named state.
+        self.assertEqual(pair.claims[0].payload["target"], (0, 1))
+
+    def test_compact_syntax_errors_are_clear(self) -> None:
+        with self.assertRaises(ReaError) as ctx:
+            parse_text("model T { species A; init A = 1; r: A -> A @ 0; }")
+        self.assertIn("rate", ctx.exception.message)
+        with self.assertRaises(ReaError) as ctx:
+            parse_text("model T { species A; init A = 1; r [rate = 2]: A -> A @ 2; }")
+        self.assertIn("дважды", ctx.exception.message)
+        with self.assertRaises(ReaError) as ctx:
+            parse_text(
+                "model T { species A; init A = 1; r: A -> A; reachable bad: B = 1; }"
+            )
+        self.assertIn("не объявлен", ctx.exception.message)
+        with self.assertRaises(ReaError):
+            parse_text("model T { species A; scenario: ; }")
+
     def test_errors(self) -> None:
         cases = {
             "no network": "species A\nreaction A -> A\n",

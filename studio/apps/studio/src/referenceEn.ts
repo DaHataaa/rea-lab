@@ -156,10 +156,10 @@ export const REFERENCE_EN: Record<string, ReferenceOverride> = {
 
   // ----------------------------------------------------------------- language
   "lang-network": {
-    title: "network — model name",
-    syntax: "network Name",
+    title: "network / model — model name",
+    syntax: "network Name   # or model Name { ... }",
     summary:
-      "First line of the file. The name defines the Lean module Rea.Generated.Name; use Latin letters/digits/_.",
+      "First statement of the file. `network` can be replaced by `model`; optional { } delimit the model block. The name defines the Lean module Rea.Generated.Name; use Latin letters/digits/_.",
   },
   "lang-species": {
     title: "species — species declaration",
@@ -168,16 +168,16 @@ export const REFERENCE_EN: Record<string, ReferenceOverride> = {
       "Fixes the order of species — also the order of numbers in states (n1, n2, ...). Species are declared before init/reaction/check.",
   },
   "lang-init": {
-    title: "init — initial state and scenarios",
-    syntax: "init A = 2, B = 0",
+    title: "init / scenario — initial state and scenarios",
+    syntax: "init A = 2, B = 0   # or scenario high: A = 2",
     summary:
-      "Several init lines define several scenarios (modules <Name>_s1, _s2, ...). Sweep: init A = k, B = 0 for k in 1..5 expands into scenarios.",
+      "Omitted species default to 0. Several init/scenario statements define scenarios (modules <Name>_s1, _s2, ...); scenario names are shown in Studio. Sweep: init A = k, B = 0 for k in 1..5 step 2.",
   },
   "lang-reaction": {
     title: "reaction — reaction",
     syntax: "reaction [name] [rate = r]: 2 A + B -> C [unless ...] [when ...]",
     summary:
-      "Arrow -> or →. unless C — inhibition when C=0/threshold; when L <= R, ... — general linear guards. rate is used by the simulator.",
+      "Arrow -> or →. The reaction keyword is optional: `toB: A -> B @ 0.5`. unless C — inhibition when C=0/threshold; when L <= R, ... — linear guards. rate can be set via [rate = r] or the @ r suffix.",
   },
   "lang-candidate": {
     title: "candidate — reaction for synthesis",
@@ -207,9 +207,42 @@ export const REFERENCE_EN: Record<string, ReferenceOverride> = {
       "Expressions are integer linear combinations of species: +, -, integer coefficients, *, constants. In when only conjunctive comparisons are supported (no !=).",
   },
   "formula-unicode": {
-    title: "Unicode aliases",
+    title: "Unicode aliases and operators",
+    syntax: "→ ⇒ ≤ ≥ ≠ ∧ ∨ ¬ × ·   && || !",
     summary:
-      "You can write mathematical symbols in the source: the parser normalizes them to ->, =>, <=, >=, !=, and, or, not, *. Canonical ASCII is recommended for portability.",
+      "You can write mathematical symbols and familiar operators: the parser normalizes them to ->, =>, <=, >=, !=, and, or, not, *. Prefix `!` never breaks `!=`.",
+  },
+
+  // ------------------------------------------------------- compact Rea 2 syntax
+  "lang-model-block": {
+    title: "Rea 2: model, braces and ;",
+    syntax: "model Name { ... ; }",
+    summary:
+      "`network` can be replaced by `model`. Statements are separated by `;` or newlines; optional { } delimit the model block, and several statements may share one line.",
+  },
+  "lang-shorthand": {
+    title: "Shorthand reactions and claims",
+    syntax: "toB: A -> B @ r;   invariant total: A + B = 1;   deadlock-free",
+    summary:
+      "Inside a model you can omit `reaction` and `check`: a statement with `->` (and an optional `name:`) is a reaction, while a statement starting with a check kind is a claim. Explicit keywords always take precedence.",
+  },
+  "lang-line-continuation": {
+    title: "Line continuation and && || !",
+    syntax: "expression \\",
+    summary:
+      "Long reactions or formulas can span lines: a trailing `\\` joins the next physical line. Formulas accept `&&`, `||`, `!` (distinct from `!=`) alongside `and/or/not` and Unicode aliases.",
+  },
+  "lang-named-state": {
+    title: "Named states",
+    syntax: "A = 0, B = 1",
+    summary:
+      "In reachable, unreachable, unique-deadlock and converge a state can be written as species assignments: order does not matter, omitted species are 0. In converge a single bare `A = 1` stays a formula; several assignments or `(A = 1)` denote a state.",
+  },
+  "lang-scenario": {
+    title: "Scenarios and stepped sweeps",
+    syntax: "scenario high: A = 3   |   init A = k, B = 0 for k in 1..5 step 2",
+    summary:
+      "`scenario name: ...` is equivalent to `init ...`; the name is displayed by the Studio scenario selector. init accepts an optional colon, and sweeps support `step s` (default 1).",
   },
 
   // ------------------------------------------------------------------ workflow

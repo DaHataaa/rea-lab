@@ -246,12 +246,12 @@ const LANGUAGE_ENTRIES: ReferenceEntry[] = [
   {
     id: "lang-network",
     category: "language",
-    title: "network — имя модели",
-    syntax: "network Имя",
+    title: "network / model — имя модели",
+    syntax: "network Имя   # или model Имя { ... }",
     summary:
-      "Первая строка файла. Имя задаёт Lean-модуль Rea.Generated.Имя; используйте латиницу/цифры/_.",
+      "Первая инструкция файла. `network` можно заменить на `model`; необязательные { } задают блок модели. Имя задаёт Lean-модуль Rea.Generated.Имя; используйте латиницу/цифры/_.",
     example: "network Switch",
-    keywords: ["network", "model", "имя"],
+    keywords: ["network", "model", "имя", "блок", "braces"],
   },
   {
     id: "lang-species",
@@ -267,13 +267,13 @@ const LANGUAGE_ENTRIES: ReferenceEntry[] = [
   {
     id: "lang-init",
     category: "language",
-    title: "init — начальное состояние и сценарии",
-    syntax: "init A = 2, B = 0",
+    title: "init / scenario — начальное состояние и сценарии",
+    syntax: "init A = 2, B = 0   # или scenario high: A = 2",
     summary:
-      "Несколько строк init задают несколько сценариев (модули <Name>_s1, _s2, ...). Sweep: init A = k, B = 0 for k in 1..5 разворачивается в сценарии.",
-    example: "init A = 2, B = 0, C = 0",
-    insertText: "init A = 1, B = 0",
-    keywords: ["init", "scenario", "сценарий", "sweep", "for"],
+      "Не указанные виды равны 0. Несколько init/scenario задают сценарии (модули <Name>_s1, _s2, ...); имя scenario видно в Studio. Sweep: init A = k, B = 0 for k in 1..5 step 2.",
+    example: "scenario high: A = 2, B = 0",
+    insertText: "init A = 1",
+    keywords: ["init", "scenario", "сценарий", "sweep", "for", "step"],
   },
   {
     id: "lang-reaction",
@@ -281,10 +281,10 @@ const LANGUAGE_ENTRIES: ReferenceEntry[] = [
     title: "reaction — реакция",
     syntax: "reaction [имя] [rate = r]: 2 A + B -> C [unless ...] [when ...]",
     summary:
-      "Стрелка -> или →. unless C — ингибирование при C=0/пороге; when L <= R, ... — общие линейные guard-условия. rate используется симулятором.",
-    example: "reaction r1 [rate = 0.5]: A + B -> C unless C >= 2",
-    insertText: "reaction r1: A -> B",
-    keywords: ["reaction", "реакция", "rate", "unless", "when", "guard"],
+      "Стрелка -> или →. Ключевое слово reaction необязательно: `toB: A -> B @ 0.5`. unless C — ингибирование при C=0/пороге; when L <= R, ... — линейные guard-условия. rate задаётся в [rate = r] или суффиксом @ r.",
+    example: "toB: A -> B @ 0.5 unless C >= 2",
+    insertText: "toB: A -> B @ 1",
+    keywords: ["reaction", "реакция", "rate", "unless", "when", "guard", "@"],
   },
   {
     id: "lang-candidate",
@@ -333,12 +333,72 @@ const FORMULA_ENTRIES: ReferenceEntry[] = [
   {
     id: "formula-unicode",
     category: "formula",
-    title: "Unicode-алиасы",
-    syntax: "→ ⇒ ≤ ≥ ≠ ∧ ∨ ¬ × ·",
+    title: "Unicode-алиасы и операторы",
+    syntax: "→ ⇒ ≤ ≥ ≠ ∧ ∨ ¬ × ·   && || !",
     summary:
-      "Можно писать математические символы в исходнике: парсер нормализует их к ->, =>, <=, >=, !=, and, or, not, *. Канонический ASCII рекомендуется для переносимости.",
-    example: "A ∧ B ≤ 2   ≡   A and B <= 2",
-    keywords: ["≤", "≥", "→", "unicode"],
+      "Можно писать математические символы и привычные операторы: парсер нормализует их к ->, =>, <=, >=, !=, and, or, not, *. `!` не ломает `!=`.",
+    example: "!(A ∧ B ≤ 2) || C >= 1   ≡   not (A and B <= 2) or C >= 1",
+    keywords: ["≤", "≥", "→", "unicode", "&&", "||", "!"],
+  },
+];
+
+const COMPACT_ENTRIES: ReferenceEntry[] = [
+  {
+    id: "lang-model-block",
+    category: "language",
+    title: "Rea 2: model, скобки и ;",
+    syntax: "model Имя { ... ; }",
+    summary:
+      "`network` можно заменить на `model`. Инструкции разделяются `;` или переводом строки, необязательные { } задают блок модели; несколько инструкций можно писать в одной строке.",
+    example:
+      "model Switch {\n  species A, B;\n  init A = 1;\n  toB: A -> B @ 0.5;\n  invariant total: A + B = 1;\n  deadlock-free;\n}",
+    insertText:
+      "model NewModel {\n    species A, B;\n    init A = 1;\n    toB: A -> B @ 1;\n    toA: B -> A @ 1;\n    invariant total: A + B = 1;\n    deadlock-free;\n    explore states;\n}",
+    keywords: ["model", "блок", "скобки", "semicolon", ";", "Rea 2"],
+  },
+  {
+    id: "lang-shorthand",
+    category: "language",
+    title: "Сокращённые реакции и утверждения",
+    syntax: "toB: A -> B @ r;   invariant total: A + B = 1;   deadlock-free",
+    summary:
+      "Внутри модели можно опустить `reaction` и `check`: строка с `->` (и необязательным `имя:`) становится реакцией, а строка, начинающаяся с вида check, — утверждением. Явные ключевые слова всегда имеют приоритет.",
+    example:
+      "toB: A -> B @ 0.5;\nalways safe: A + B <= 1 && !(A > 1);\nreachable other: B = 1;",
+    keywords: ["shorthand", "сокращение", "reaction", "check", "top-level"],
+  },
+  {
+    id: "lang-line-continuation",
+    category: "language",
+    title: "Перенос строк и && || !",
+    syntax: "выражение \\",
+    summary:
+      "Длинную реакцию или формулу можно перенести: символ `\\` в конце строки склеивает её со следующей. В формулах работают `&&`, `||`, `!` (не путать с `!=`) наряду с `and/or/not` и Unicode.",
+    example:
+      "always bound: A + B <= 4 \\\n  && A >= 0;",
+    keywords: ["continuation", "перенос", "\\\\", "&&", "||", "!"],
+  },
+  {
+    id: "lang-named-state",
+    category: "language",
+    title: "Именованные состояния",
+    syntax: "A = 0, B = 1",
+    summary:
+      "В reachable, unreachable, unique-deadlock и converge состояние можно задавать по именам видов: порядок не важен, не указанные виды равны 0. В converge одиночное `A = 1` без скобок остаётся формулой; несколько присваиваний или `(A = 1)` — состояние.",
+    example:
+      "reachable product: A = 1, C = 1;\nunreachable too_much: C = 3;\nunique-deadlock finish: A = 1, C = 1;",
+    keywords: ["state", "состояние", "named", "именованное", "reachable", "unique-deadlock"],
+  },
+  {
+    id: "lang-scenario",
+    category: "language",
+    title: "Сценарии и sweep с шагом",
+    syntax: "scenario high: A = 3   |   init A = k, B = 0 for k in 1..5 step 2",
+    summary:
+      "`scenario имя: ...` — то же, что `init ...`; имя отображается в Studio при выборе сценария. После init можно ставить двоеточие, а sweep поддерживает `step s` (по умолчанию 1).",
+    example:
+      "scenario low: A = k, B = 0 for k in 1..5 step 2;\nscenario high: A = 5;",
+    keywords: ["scenario", "сценарий", "sweep", "step", "for", "init"],
   },
 ];
 
@@ -475,6 +535,7 @@ export const CLAIM_SNIPPETS = CLAIM_ENTRIES.map((c) => ({
 
 export const REFERENCE_ENTRIES: ReferenceEntry[] = [
   ...LANGUAGE_ENTRIES,
+  ...COMPACT_ENTRIES,
   ...FORMULA_ENTRIES,
   ...CLAIM_ENTRIES.map((c) => CLAIM_REFERENCE[c.kind]),
   ...WORKFLOW_ENTRIES.map((e) => ({

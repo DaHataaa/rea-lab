@@ -22,8 +22,13 @@ Cytoscape, с реальным разбором `.rea`, графом модел�
   контекстная справка. Словарь — `src/i18n.tsx`, английская справка —
   `src/referenceEn.ts`.
 - **Monaco Editor** с подсветкой языка Rea, комментариями `#`/`//`/`/* */`,
-  Unicode-алиасами (`→ ≤ ≥ ∧ ∨ ¬`) и сохранением по `Ctrl/Cmd+S` (работает и вне
-  редактора).
+  Unicode-алиасами (`→ ≤ ≥ ∧ ∨ ¬`), Rea 2 (`model`, `scenario`, `@`, `&& || !`,
+  `\`-переносы) и сохранением по `Ctrl/Cmd+S` (работает и вне редактора).
+- **Rea 2 — компактный синтаксис**: `model Name { ... ; }`, реакции без
+  `reaction` и с `@ rate`, утверждения без `check`, именованные состояния,
+  `scenario имя: ...`, `for ... step`, переносы строк. Python-парсер и оба
+  Rust-парсера (`analyze_source`, `parse_model`) синхронизированы; старые
+  42 модели работают без изменений. Шаблоны новых моделей создаются в Rea 2.
 - **Rust `rea-engine`**: лёгкий парсер/модель-саммари (network, species, init,
   reactions/candidates, claims, diagnostics) — основа для LSP и визуализаций.
 - **Model Graph**: интерактивный species–reaction гиперграф на Cytoscape
@@ -34,9 +39,10 @@ Cytoscape, с реальным разбором `.rea`, графом модел�
   диагностики в реальном времени; кликабельные диагностики переводят редактор
   к нужной строке.
 - **Rea Reference & Help (`F1` / `?` / кнопка Help)**: встроенная поисковая
-  справка по языку, формулам, всем 29 видам `check`, workflow, горячим клавишам
-  и TCB; у каждого шаблона есть кнопка «Вставить» (добавляет пример в конец
-  файла). Контекстная справка `?` открывается у каждого утверждения.
+  справка по языку (включая 5 статей по Rea 2), формулам, всем 29 видам `check`,
+  workflow, горячим клавишам и TCB (RU/EN); у каждого шаблона есть кнопка
+  «Вставить» (добавляет пример в конец файла). Контекстная справка `?`
+  открывается у каждого утверждения.
 - **Monaco Intelligence**: автодополнение keywords/check-шаблонов/видов/реакций,
   hover-карточки по claim-видам и символам модели, inline-маркеры диагностики.
 - **Proof Inspector 2.1**: кнопка **Verify** запускает Lean и возвращает
@@ -182,12 +188,13 @@ cargo run -p rea-lsp          # LSP-сервер (stdio)
 Проверенный результат на этой машине:
 
 - `pnpm build` — успешно, `dist/` собирается;
-- `cargo test --workspace` - 36 тестов Rust (engine unit + 42-модельный integration,
-  Gillespie + ODE RK4 + ансамбль, bridge, LSP, updater, включая UAC-запуск через
-  `ShellExecuteExW`/`runas` и квотирование Windows-аргументов, Tauri-команды,
-  реальный Lean build, `certify_model`, `check_certificate_json`, `export_artifact`,
-  `explore_state_space`, `simulate_trace`, `simulate_ensemble`, `simulate_ode` и
-  шаблоны новых моделей; 1 сетевой тест ignored);
+- `cargo test --workspace` - 40 тестов Rust (engine unit + 42-модельный integration,
+  Rea 2-парсеры Python/Rust, Gillespie + ODE RK4 + ансамбль, bridge, LSP, updater,
+  включая UAC-запуск через `ShellExecuteExW`/`runas` и квотирование
+  Windows-аргументов, Tauri-команды, реальный Lean build, `certify_model`,
+  `check_certificate_json`, `export_artifact`, `explore_state_space`,
+  `simulate_trace`, `simulate_ensemble`, `simulate_ode` и шаблоны новых моделей;
+  1 сетевой тест ignored);
 - UI-аудит: RU/EN-скриншоты всех панелей, Proof Inspector (4 вкладки), Help,
   Update Center, модалки новой модели на 1500×900 и 1100×700 (headless Chrome);
 - `pnpm tauri build --debug --no-bundle` — собран `D:\rea-target\debug\studio.exe`;
@@ -197,16 +204,16 @@ cargo run -p rea-lsp          # LSP-сервер (stdio)
 - `cargo test --workspace` покрывает engine, bridge, LSP, updater и Tauri-команды
   (включая `verify_model("examples/switch.rea")` и `run_simulation_preview`).
 
-## Релиз 0.17.0
+## Релиз 0.18.0
 
 Актуальный упакованный релиз опубликован на GitHub:
-**https://github.com/DaHataaa/rea-lab/releases/tag/v0.17.0**
+**https://github.com/DaHataaa/rea-lab/releases/tag/v0.18.0**
 
 Артефакты Windows x64:
 
-- `ReaStudio_0.17.0_x64_en-US.msi` — MSI-установщик (system-wide);
-- `ReaStudio_0.17.0_x64-setup.exe` — NSIS `perMachine` (установка в `Program Files`, требует UAC/администратора; используется для обновления в один клик);
-- `ReaStudio_0.17.0_windows_x64_portable.zip` — portable `ReaStudio.exe` + README.
+- `ReaStudio_0.18.0_x64_en-US.msi` — MSI-установщик (system-wide);
+- `ReaStudio_0.18.0_x64-setup.exe` — NSIS `perMachine` (установка в `Program Files`, требует UAC/администратора; используется для обновления в один клик);
+- `ReaStudio_0.18.0_windows_x64_portable.zip` — portable `ReaStudio.exe` + README.
 
 > Установщики `perMachine` ставят приложение в `Program Files`; при установке и
 > одно-кликовом обновлении Windows запросит права администратора (UAC).

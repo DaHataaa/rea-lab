@@ -28,9 +28,9 @@ from .errors import ReaError
 IDENT = r"[A-Za-z_][A-Za-z0-9_]*"
 _IDENT_FULL = re.compile(rf"^{IDENT}$")
 _IDENT_START = re.compile(IDENT)
-_NETWORK_RE = re.compile(rf"^network\s+({IDENT})$")
+_NETWORK_RE = re.compile(rf"^(?:network|model)\s+({IDENT})$")
 _SPECIES_RE = re.compile(r"^species\s+(.+)$")
-_INIT_RE = re.compile(r"^init\s+(.+)$")
+_INIT_RE = re.compile(r"^init\s*:?\s*(.+)$")
 _INIT_ITEM_RE = re.compile(rf"^({IDENT})\s*=\s*(\d+)$")
 _REACTION_RE = re.compile(rf"^reaction\s+(?:(?P<name>{IDENT})\s*:\s*)?(?P<rest>.*)$")
 _SIDE_TERM_RE = re.compile(rf"^(?:(\d+)\s*\*?\s*)?({IDENT})$")
@@ -77,7 +77,9 @@ _FORMULA_CMP_OPS = {"<=", ">=", "<", ">", "=", "!="}
 _INEQ_RE = re.compile(r"(<=|>=|!=|=|<|>)")
 _UNICODE_ALIASES = (
     ("→", " -> "),
+    ("⟶", " -> "),
     ("⇒", " => "),
+    ("⟹", " => "),
     ("≤", "<="),
     ("≥", ">="),
     ("≠", "!="),
@@ -90,11 +92,42 @@ _UNICODE_ALIASES = (
 
 
 def _normalize_readability(text: str) -> str:
-    """Map optional Unicode math aliases to canonical ASCII tokens."""
+    """Map optional Unicode/programmer math aliases to canonical ASCII tokens."""
     for src, dst in _UNICODE_ALIASES:
         if src in text:
             text = text.replace(src, dst)
+    # Programmer-style boolean operators: &&, || and prefix ! (but keep !=).
+    text = text.replace("&&", " and ").replace("||", " or ")
+    text = re.sub(r"!(?!=)", " not ", text)
     return text
+
+
+def _strip_keyword(content: str, keyword: str) -> str | None:
+    """Return the rest after `keyword` when it is a whole word, else None."""
+    if content == keyword:
+        return ""
+    if content.startswith(keyword) and len(content) > len(keyword):
+        if content[len(keyword)].isspace():
+            return content[len(keyword):].lstrip()
+    return None
+
+
+def _starts_keyword(content: str, keyword: str) -> bool:
+    """True when `content` starts with a whole-word keyword (or keyword:)."""
+    if content == keyword:
+        return True
+    if not content.startswith(keyword) or len(content) == len(keyword):
+        return False
+    nxt = content[len(keyword)]
+    return nxt.isspace() or nxt == ":"
+
+
+def _split_csv(text: str) -> list[str]:
+    """Split a comma list and tolerate a single trailing comma."""
+    parts = [p.strip() for p in text.split(",")]
+    if len(parts) > 1 and parts[-1] == "":
+        parts.pop()
+    return parts
 
 
 class _Parser:
@@ -402,7 +435,7 @@ class _Parser:
 
     def parse_mask(self, text: str, lineno: int, what: str) -> list[bool]:
         mask = [False] * len(self.species)
-        items = [p.strip() for p in text.split(",")]
+        items = _split_csv(text)
         if not items or any(not p for p in items):
             raise self.err(lineno, f"пустой список видов в {what}")
         seen: set[str] = set()
@@ -418,7 +451,7 @@ class _Parser:
     def parse_limits(self, text: str, lineno: int, what: str) -> list[int]:
         """Parse `unless` items: `C` (C < 1), `C >= k` (C < k) or `C > k` (C < k+1)."""
         limits = [0] * len(self.species)
-        items = [p.strip() for p in text.split(",")]
+        items = _split_csv(text)
         if not items or any(not p for p in items):
             raise self.err(lineno, f"пустой список ингибиторов в {what}")
         seen: set[str] = set()
@@ -453,8 +486,28 @@ class _Parser:
     def parse_state(self, text: str, lineno: int, what: str) -> list[int]:
         t = text.strip()
         if t.startswith("(") and t.endswith(")"):
-            t = t[1:-1]
-        parts = [p.strip() for p in t.split(",")] if t else []
+            t = t[1:-1].strip()
+        # Named-state literal: `A = 0, B = 1` (order-independent, omitted species = 0).
+        if "=" in t:
+            out = [0] * len(self.species)
+            seen: set[str] = set()
+            parts = _split_csv(t)
+            if not parts or any(not p for p in parts):
+                raise self.err(lineno, f"пустое состояние в {what}")
+            for p in parts:
+                m = re.fullmatch(rf"({IDENT})\s*=\s*(\d+)", p)
+                if not m:
+                    raise self.err(
+                        lineno,
+                        f"в состоянии {what} ожидается 'Вид = число', получено '{p}'",
+                    )
+                name, value = m.group(1), int(m.group(2))
+                if name in seen:
+                    raise self.err(lineno, f"вид '{name}' указан в состоянии {what} дважды")
+                seen.add(name)
+                out[self.species_id(name, lineno)] = value
+            return out
+        parts = _split_csv(t) if t else []
         if len(parts) != len(self.species):
             raise self.err(
                 lineno,
@@ -476,7 +529,10 @@ class _Parser:
             raise self.err(lineno, "network должна быть первой строкой файла")
         m = _NETWORK_RE.match(content)
         if not m:
-            raise self.err(lineno, "ожидается 'network Имя' (имя латиницей, например network Autocat)")
+            raise self.err(
+                lineno,
+                "ожидается 'network Имя' или 'model Имя' (имя латиницей, например model Autocat)",
+            )
         self.net_name = m.group(1)
 
     def statement_species(self, content: str, lineno: int) -> None:
@@ -486,7 +542,7 @@ class _Parser:
         if not m:
             raise self.err(lineno, "ожидается 'species A, B, C'")
         body = m.group(1)
-        raw_names = [p.strip() for p in (body.split(",") if "," in body else body.split())]
+        raw_names = _split_csv(body) if "," in body else body.split()
         names = raw_names
         if not names or any(not n for n in names):
             raise self.err(lineno, "пустой или некорректный список видов")
@@ -509,7 +565,7 @@ class _Parser:
             raise self.err(lineno, "ожидается 'init A = 2, B = 0'")
         scenario = [0] * len(self.species)
         assigned: set[str] = set()
-        for part in m.group(1).split(","):
+        for part in _split_csv(m.group(1)):
             part = part.strip()
             im = _INIT_ITEM_RE.match(part)
             if not im:
@@ -528,7 +584,7 @@ class _Parser:
         `!=` is not supported in conjunctive guards.
         """
         guards: list[tuple[tuple[int, ...], int]] = []
-        items = [p.strip() for p in text.split(",")]
+        items = _split_csv(text)
         if not items or any(not p for p in items):
             raise self.err(lineno, f"пустой список условий в {what}")
         for item in items:
@@ -568,6 +624,7 @@ class _Parser:
         colon = after.find(":")
         arrow = after.find("->")
         header_name: str | None = None
+        header_rate: float | None = None
         rate = 1.0
         if colon != -1 and (arrow == -1 or colon < arrow):
             head = after[:colon].strip()
@@ -583,7 +640,8 @@ class _Parser:
                 )
             header_name = hm.group("name")
             if hm.group("rate") is not None:
-                rate = float(hm.group("rate"))
+                header_rate = float(hm.group("rate"))
+                rate = header_rate
         else:
             rest = after
         if rate <= 0:
@@ -605,6 +663,22 @@ class _Parser:
                 limits = self.parse_limits(body, lineno, "unless")
             else:
                 guards = self.parse_when_guards(body, lineno, "when")
+        # Compact rate suffix: `A -> B @ 2.5` (also allowed with guards).
+        if "@" in core:
+            core, rate_text = core.rsplit("@", 1)
+            rate_text = rate_text.strip()
+            if not re.fullmatch(r"\d+(?:\.\d+)?", rate_text):
+                raise self.err(
+                    lineno,
+                    f"после '@' ожидается положительный rate, получено '{rate_text}'",
+                )
+            parsed_rate = float(rate_text)
+            if parsed_rate <= 0:
+                raise self.err(lineno, "rate реакции должен быть положительным числом")
+            if header_rate is not None:
+                raise self.err(lineno, "rate указан дважды: в заголовке и после '@'")
+            rate = parsed_rate
+        core = core.strip()
         if core.count("->") != 1:
             raise self.err(lineno, "в реакции должен быть ровно один '->'")
         lhs, rhs = core.split("->")
@@ -739,7 +813,18 @@ class _Parser:
                     raise self.err(lineno, "веса ранжирования должны быть неотрицательными")
             wtuple = tuple(weights) if weights is not None else None
             t = target_s.strip()
-            if re.fullmatch(r"\(?\s*\d+(?:\s*,\s*\d+)*\s*\)?", t):
+            inner = t[1:-1].strip() if t.startswith("(") and t.endswith(")") else t
+            explicit_parens = t.startswith("(") and t.endswith(")")
+            positional_state = re.fullmatch(r"\d+(?:\s*,\s*\d+)*", inner) is not None
+            named_parts = _split_csv(inner) if inner else []
+            named_state = (
+                bool(named_parts)
+                and all(re.fullmatch(rf"{IDENT}\s*=\s*\d+", p) for p in named_parts)
+                # A single bare `A = 1` stays a formula target; use `(A = 1)` or
+                # comma-separated assignments to request a named state literal.
+                and (explicit_parens or "," in inner)
+            )
+            if positional_state or named_state:
                 data = {"weights": wtuple, "target": tuple(self.parse_state(t, lineno, "check converge"))}
             else:
                 data = {"weights": wtuple, "formula": self.parse_formula(t, lineno, "цели converge")}
@@ -875,26 +960,90 @@ class _Parser:
             )
         return out
 
-    def _expanded_lines(self) -> list[tuple[int, str]]:
-        """Strip comments, normalize readability aliases and expand
-        `init ... for k in a..b` sweeps into scenarios."""
+    def _logical_statements(self) -> list[tuple[int, str]]:
+        """Build a statement stream from physical lines.
+
+        Supports backslash line continuation, `;` separators and optional
+        `{ ... }` model blocks.  Every statement keeps the first physical line
+        number for diagnostics.
+        """
+        cleaned = self._strip_comments()
+        logical: list[tuple[int, str]] = []
+        parts: list[str] = []
+        start = 0
+        for lineno, raw in enumerate(cleaned, start=1):
+            text = _normalize_readability(raw).rstrip()
+            continued = text.endswith("\\")
+            if continued:
+                text = text[:-1]
+            piece = text.strip()
+            if not parts:
+                start = lineno
+            if piece:
+                parts.append(piece)
+            if not continued:
+                if parts:
+                    logical.append((start, " ".join(parts)))
+                parts = []
+        if parts:
+            logical.append((start, " ".join(parts)))
         out: list[tuple[int, str]] = []
-        for lineno, cleaned in enumerate(self._strip_comments(), start=1):
-            content = _normalize_readability(cleaned).strip()
-            if not content:
-                continue
+        for lineno, line in logical:
+            for raw_stmt in re.split(r"[;{}]", line):
+                stmt = raw_stmt.strip()
+                if stmt:
+                    out.append((lineno, stmt))
+        return out
+
+    def _scenario_body(self, rest: str, lineno: int) -> str:
+        body = rest.strip()
+        if body.startswith(":"):
+            body = body[1:].lstrip()
+        else:
+            m = re.match(rf"({IDENT})\s*:\s*(.*)$", body)
+            if m:
+                body = m.group(2).strip()
+        if not body:
+            raise self.err(
+                lineno,
+                "после scenario ожидается 'имя: A = 1, ...' или 'A = 1, ...'",
+            )
+        return body
+
+    def _claim_shorthand_kind(self, content: str) -> str | None:
+        m = re.match(r"^([a-z][a-z-]*)(?=$|[\s:])", content)
+        if m and m.group(1) in CLAIM_KINDS:
+            return m.group(1)
+        return None
+
+    def _expanded_lines(self) -> list[tuple[int, str]]:
+        """Preprocess statements and expand `init/scenario ... for k in a..b
+        [step s]` sweeps into concrete scenarios."""
+        out: list[tuple[int, str]] = []
+        for lineno, content in self._logical_statements():
+            if _starts_keyword(content, "scenario"):
+                rest = content[len("scenario"):]
+                content = "init " + self._scenario_body(rest, lineno)
             m = re.fullmatch(
-                rf"init\s+(.+?)\s+for\s+({IDENT})\s+in\s+(\d+)\s*\.\.\s*(\d+)",
+                rf"init\s*:?\s*(.+?)\s+for\s+({IDENT})\s+in\s+(\d+)\s*\.\.\s*(\d+)(?:\s+step\s+(\d+))?",
                 content,
             )
             if m:
-                body, var, lo_s, hi_s = m.group(1).strip(), m.group(2), m.group(3), m.group(4)
-                lo, hi = int(lo_s), int(hi_s)
+                body = m.group(1).strip()
+                var = m.group(2)
+                lo, hi = int(m.group(3)), int(m.group(4))
+                step = int(m.group(5)) if m.group(5) is not None else 1
+                if step <= 0:
+                    raise self.err(lineno, f"шаг sweep должен быть положительным, получено {step}")
                 if hi < lo:
                     raise self.err(lineno, f"пустой диапазон {lo}..{hi} в init ... for")
-                if hi - lo > 1000:
-                    raise self.err(lineno, "диапазон init ... for слишком большой (максимум 1001 сценарий)")
-                for value in range(lo, hi + 1):
+                count = (hi - lo) // step + 1
+                if count > 1001:
+                    raise self.err(
+                        lineno,
+                        "диапазон init ... for слишком большой (максимум 1001 сценарий)",
+                    )
+                for value in range(lo, hi + 1, step):
                     expanded = re.sub(rf"\b{re.escape(var)}\b", str(value), body)
                     out.append((lineno, f"init {expanded}"))
             else:
@@ -903,33 +1052,45 @@ class _Parser:
 
     def parse(self) -> Network:
         for lineno, content in self._expanded_lines():
-            if content.startswith("network"):
+            if _strip_keyword(content, "network") is not None or _strip_keyword(content, "model") is not None:
                 self.statement_network(content, lineno)
                 continue
             if self.net_name is None:
-                raise self.err(lineno, "файл должен начинаться со строки 'network Имя'")
-            if content.startswith("species"):
+                raise self.err(
+                    lineno,
+                    "файл должен начинаться со строки 'network Имя' или 'model Имя'",
+                )
+            if _starts_keyword(content, "species"):
                 self.statement_species(content, lineno)
-            elif content.startswith("init"):
+            elif _starts_keyword(content, "init"):
                 if not self.seen_species:
                     raise self.err(lineno, "сначала объявите виды: species A, B, ...")
                 self.statement_init(content, lineno)
-            elif content.startswith("reaction"):
+            elif _starts_keyword(content, "reaction"):
                 if not self.seen_species:
                     raise self.err(lineno, "сначала объявите виды: species A, B, ...")
                 self.statement_reaction(content, lineno)
-            elif content.startswith("candidate"):
+            elif _starts_keyword(content, "candidate"):
                 if not self.seen_species:
                     raise self.err(lineno, "сначала объявите виды: species A, B, ...")
                 self.statement_reaction(content, lineno, candidate=True)
-            elif content.startswith("check"):
+            elif _starts_keyword(content, "check"):
                 if not self.seen_species:
                     raise self.err(lineno, "сначала объявите виды: species A, B, ...")
                 self.statement_check(content, lineno)
+            elif self._claim_shorthand_kind(content) is not None:
+                if not self.seen_species:
+                    raise self.err(lineno, "сначала объявите виды: species A, B, ...")
+                self.statement_check("check " + content, lineno)
+            elif "->" in content:
+                if not self.seen_species:
+                    raise self.err(lineno, "сначала объявите виды: species A, B, ...")
+                self.statement_reaction("reaction " + content, lineno)
             else:
                 raise self.err(
                     lineno,
-                    "неизвестный оператор; ожидается одно из: network, species, init, reaction, check",
+                    "неизвестный оператор; ожидается network/model, species, init/scenario, reaction, "
+                    "candidate, check или сокращённое утверждение/реакция",
                 )
 
         if self.net_name is None:

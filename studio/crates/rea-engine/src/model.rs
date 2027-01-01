@@ -6,7 +6,7 @@
 //! and performs bounded BFS with edges, deadlocks, cycle detection and
 //! truncation reporting.
 
-use crate::{normalize_readability, strip_comments};
+use crate::{claim_shorthand_kind, split_statements, starts_keyword, strip_keyword};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, VecDeque};
 
@@ -244,10 +244,17 @@ fn normalize_comparison(
     }
 }
 
+fn split_trailing_csv(text: &str) -> Vec<&str> {
+    let mut items: Vec<&str> = text.split(',').map(|p| p.trim()).collect();
+    if items.len() > 1 && items.last() == Some(&"") {
+        items.pop();
+    }
+    items
+}
+
 fn parse_limits(text: &str, model: &Model) -> Result<Vec<u32>, String> {
     let mut limits = vec![0u32; model.species.len()];
-    for raw in text.split(',') {
-        let item = raw.trim();
+    for item in split_trailing_csv(text) {
         if item.is_empty() {
             return Err("пустой элемент в unless".to_string());
         }
@@ -280,8 +287,7 @@ fn parse_limits(text: &str, model: &Model) -> Result<Vec<u32>, String> {
 
 fn parse_when(text: &str, model: &Model) -> Result<Vec<GuardModel>, String> {
     let mut guards = Vec::new();
-    for raw in text.split(',') {
-        let item = raw.trim();
+    for item in split_trailing_csv(text) {
         if item.is_empty() {
             return Err("пустой элемент в when".to_string());
         }
@@ -336,13 +342,21 @@ fn parse_reaction_line(
     model: &mut Model,
     errors: &mut Vec<String>,
 ) {
-    let keyword = if candidate {
-        "candidate"
+    let after = if candidate {
+        match strip_keyword(content, "candidate") {
+            Some(rest) => rest,
+            None => {
+                errors.push(format!("в candidate ожидается 'candidate [имя]: ...': {content}"));
+                return;
+            }
+        }
+    } else if let Some(rest) = strip_keyword(content, "reaction") {
+        rest
     } else {
-        "reaction"
+        content.trim_start()
     };
-    let after = content.strip_prefix(keyword).unwrap_or("").trim_start();
     let mut header_name: Option<String> = None;
+    let mut header_rate = false;
     let mut rate = 1.0f64;
     let mut body = after.to_string();
     if let Some(colon) = after.find(':') {
@@ -358,17 +372,39 @@ fn parse_reaction_line(
                 if let Some(end) = head[bracket..].find(']') {
                     let inside = &head[bracket + 1..bracket + end];
                     if let Some(eq) = inside.find('=') {
-                        if let Ok(parsed) = inside[eq + 1..].trim().parse::<f64>() {
-                            if parsed > 0.0 {
+                        match inside[eq + 1..].trim().parse::<f64>() {
+                            Ok(parsed) if parsed > 0.0 => {
                                 rate = parsed;
+                                header_rate = true;
                             }
+                            _ => errors.push(format!(
+                                "некорректный rate в заголовке реакции '{head}'"
+                            )),
                         }
                     }
                 }
             }
         }
     }
-    let (core, unless, when) = split_conditions(&body);
+    let (core_raw, unless, when) = split_conditions(&body);
+    let mut core = core_raw.trim().to_string();
+    // Compact rate suffix before the arrow: `A -> B @ 2.5`.
+    if let Some(at) = core.rfind('@') {
+        let suffix = core[at + 1..].trim().to_string();
+        match suffix.parse::<f64>() {
+            Ok(parsed) if parsed > 0.0 => {
+                if header_rate {
+                    errors.push("rate указан дважды: в заголовке и после '@'".to_string());
+                } else {
+                    rate = parsed;
+                }
+            }
+            _ => errors.push(format!(
+                "после '@' ожидается положительный rate, получено '{suffix}'"
+            )),
+        }
+        core = core[..at].trim().to_string();
+    }
     let Some((lhs, rhs)) = core.split_once("->") else {
         errors.push(format!("в реакции ожидается '->': {content}"));
         return;
@@ -423,15 +459,31 @@ fn parse_init_values(
             return Err(format!("не понимаю init sweep: '{text}'"));
         };
         let var = var.trim();
-        let Some((lo_s, hi_s)) = range.trim().split_once("..") else {
+        let range = range.trim();
+        let (range_part, step_part) = match range.split_once(" step ") {
+            Some((r, s)) => (r.trim(), Some(s.trim())),
+            None => (range, None),
+        };
+        let Some((lo_s, hi_s)) = range_part.split_once("..") else {
             return Err(format!("не понимаю диапазон init sweep: '{text}'"));
         };
         let lo: u64 = lo_s.trim().parse().map_err(|_| "некорректное начало диапазона".to_string())?;
         let hi: u64 = hi_s.trim().parse().map_err(|_| "некорректный конец диапазона".to_string())?;
-        if hi < lo || hi - lo > 1000 {
+        let step: u64 = match step_part {
+            Some(s) => s.parse().map_err(|_| "некорректный шаг sweep".to_string())?,
+            None => 1,
+        };
+        if step == 0 {
+            return Err("шаг sweep должен быть положительным".to_string());
+        }
+        if hi < lo {
+            return Err("некорректный диапазон init sweep: конец меньше начала".to_string());
+        }
+        let count = (hi - lo) / step + 1;
+        if count > 1001 {
             return Err("некорректный или слишком большой диапазон init sweep".to_string());
         }
-        for value in lo..=hi {
+        for value in (lo..=hi).step_by(step as usize) {
             let mut parts: Vec<String> = Vec::new();
             for segment in assign_part.split(',') {
                 if let Some((name, val)) = segment.split_once('=') {
@@ -473,7 +525,7 @@ fn parse_init_values(
 
 /// Parse a Rea source file into a full transition-network model.
 pub fn parse_model(source: &str) -> Result<Model, String> {
-    let (lines, unclosed) = strip_comments(source);
+    let (statements, unclosed) = split_statements(source);
     if let Some(line) = unclosed {
         return Err(format!("незакрытый блочный комментарий (строка {line})"));
     }
@@ -485,27 +537,30 @@ pub fn parse_model(source: &str) -> Result<Model, String> {
         reactions: Vec::new(),
     };
     let mut errors: Vec<String> = Vec::new();
-    for (idx, raw) in lines.iter().enumerate() {
-        let lineno = idx + 1;
-        let content = normalize_readability(raw).trim().to_string();
-        if content.is_empty() {
-            continue;
-        }
-        if let Some(rest) = content.strip_prefix("network") {
+    for (lineno, content) in statements {
+        if let Some(rest) =
+            strip_keyword(&content, "network").or_else(|| strip_keyword(&content, "model"))
+        {
             let name = rest.trim();
             if is_ident(name) {
                 model.name = name.to_string();
             } else {
-                errors.push(format!("строка {lineno}: ожидается 'network Имя'"));
+                errors.push(format!("строка {lineno}: ожидается 'network Имя' или 'model Имя'"));
             }
-        } else if let Some(rest) = content.strip_prefix("species") {
+        } else if let Some(rest) = strip_keyword(&content, "species") {
             let body = rest.trim();
-            let parts: Vec<&str> = if body.contains(',') {
+            let mut parts: Vec<&str> = if body.contains(',') {
                 body.split(',').map(|p| p.trim()).collect()
             } else {
                 body.split_whitespace().collect()
             };
+            if parts.len() > 1 && parts.last() == Some(&"") {
+                parts.pop();
+            }
             for name in parts {
+                if name.is_empty() {
+                    continue;
+                }
                 if !is_ident(name) {
                     errors.push(format!("строка {lineno}: некорректное имя вида '{name}'"));
                     continue;
@@ -516,17 +571,38 @@ pub fn parse_model(source: &str) -> Result<Model, String> {
                     model.species_index.insert(name.to_string(), id);
                 }
             }
-        } else if let Some(rest) = content.strip_prefix("init") {
+        } else if starts_keyword(&content, "init") || starts_keyword(&content, "scenario") {
+            let is_scenario = starts_keyword(&content, "scenario");
+            let raw_rest = if is_scenario {
+                &content["scenario".len()..]
+            } else {
+                &content["init".len()..]
+            };
+            let mut rest = raw_rest.trim_start();
+            if let Some(after) = rest.strip_prefix(':') {
+                rest = after.trim_start();
+            } else if is_scenario {
+                if let Some(colon) = rest.find(':') {
+                    let candidate_name = rest[..colon].trim();
+                    if is_ident(candidate_name) {
+                        rest = rest[colon + 1..].trim_start();
+                    }
+                }
+            }
             let mut parsed_inits = Vec::new();
             match parse_init_values(rest, &model, &mut parsed_inits) {
                 Ok(()) => model.inits.extend(parsed_inits),
                 Err(e) => errors.push(format!("строка {lineno}: {e}")),
             }
-        } else if content.starts_with("reaction") || content.starts_with("candidate") {
-            let candidate = content.starts_with("candidate");
+        } else if starts_keyword(&content, "candidate") || starts_keyword(&content, "reaction") {
+            let candidate = starts_keyword(&content, "candidate");
             if !candidate {
                 parse_reaction_line(&content, false, &mut model, &mut errors);
             }
+        } else if starts_keyword(&content, "check") || claim_shorthand_kind(&content).is_some() {
+            // Claims are handled by the proof/certificate pipeline, not the state engine.
+        } else if content.contains("->") {
+            parse_reaction_line(&content, false, &mut model, &mut errors);
         }
     }
     if model.name.is_empty() {
@@ -1351,6 +1427,51 @@ mod tests {
         assert!(last.state[0] < 1e-3, "state={:?}", last.state);
         assert!((last.state[1] - 3.0).abs() < 1e-2);
         assert!((last.state[2] - 3.0).abs() < 1e-2);
+    }
+
+    #[test]
+    fn parses_compact_programming_syntax_model() {
+        let src = r#"
+            model Switch {
+              species A, B,;
+              init: A = 1;
+              toB: A -> B @ 0.5;
+              toA: B -> A @ 0.5;
+              invariant total: A + B = 1;
+              deadlock-free;
+              reachable other: B = 1;
+            }
+        "#;
+        let model = parse_model(src).unwrap();
+        assert_eq!(model.name, "Switch");
+        assert_eq!(model.species, vec!["A", "B"]);
+        assert_eq!(model.inits, vec![vec![1, 0]]);
+        assert_eq!(model.reactions.len(), 2);
+        assert_eq!(model.reactions[0].name, "toB");
+        assert_eq!(model.reactions[0].rate, 0.5);
+        assert_eq!(model.reactions[1].name, "toA");
+        let graph = explore_state_space(src, 100, 0).unwrap();
+        assert_eq!(graph.states.len(), 2);
+        assert_eq!(graph.edges.len(), 2);
+        assert!(graph.has_cycle);
+    }
+
+    #[test]
+    fn parses_compact_scenario_sweep_and_continuation() {
+        let src = r#"
+            model Sweep {
+              species A, B;
+              scenario low: A = k, B = 0 for k in 1..5 step 2;
+              grow: A -> 2 B @ 2 \
+                  when A + B <= 9;
+              explore states;
+            }
+        "#;
+        let model = parse_model(src).unwrap();
+        assert_eq!(model.inits, vec![vec![1, 0], vec![3, 0], vec![5, 0]]);
+        assert_eq!(model.reactions[0].name, "grow");
+        assert_eq!(model.reactions[0].rate, 2.0);
+        assert_eq!(model.reactions[0].guards.len(), 1);
     }
 
     #[test]

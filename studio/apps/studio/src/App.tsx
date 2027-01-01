@@ -130,7 +130,7 @@ const NEW_MODEL_TEMPLATES = [
   {
     id: "switch",
     label: "Switch — переключатель A ↔ B",
-    description: "Обратимый цикл, инвариант суммы, deadlock-free, cycle, explore.",
+    description: "Rea 2: model { }, ;, @ rate, инвариант суммы, deadlock-free, cycle, explore.",
   },
   {
     id: "threshold",
@@ -145,7 +145,7 @@ const NEW_MODEL_TEMPLATES = [
   {
     id: "blank",
     label: "Blank — минимальная модель",
-    description: "Два вида, одна реакция, check explore states.",
+    description: "Rea 2: model { }, два вида, одна реакция, explore states.",
   },
 ] as const;
 

@@ -96,8 +96,8 @@ export const EN = {
 
   // ------------------------------------------------------------------ templates
   "Switch — переключатель A ↔ B": "Switch — toggle A ↔ B",
-  "Обратимый цикл, инвариант суммы, deadlock-free, cycle, explore.":
-    "Reversible cycle, sum invariant, deadlock-free, cycle, explore.",
+  "Rea 2: model { }, ;, @ rate, инвариант суммы, deadlock-free, cycle, explore.":
+    "Rea 2: model { }, ;, @ rate, sum invariant, deadlock-free, cycle, explore.",
   "Threshold — пороговый ингибитор": "Threshold — guarded inhibitor",
   "unless C >= 2, ранжирование, acyclic, converge, always.":
     "unless C >= 2, ranking, acyclic, converge, always.",
@@ -105,8 +105,8 @@ export const EN = {
   "Ветвление A -> B / A -> I, инвариант, ranking, reachable-if.":
     "Branching A -> B / A -> I, invariant, ranking, reachable-if.",
   "Blank — минимальная модель": "Blank — minimal model",
-  "Два вида, одна реакция, check explore states.":
-    "Two species, one reaction, check explore states.",
+  "Rea 2: model { }, два вида, одна реакция, explore states.":
+    "Rea 2: model { }, two species, one reaction, explore states.",
 
   // ----------------------------------------------------------------- state space
   "Построить State Space": "Build State Space",

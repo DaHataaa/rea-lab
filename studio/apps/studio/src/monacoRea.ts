@@ -43,8 +43,10 @@ export function registerReaLanguage(monaco: Monaco): void {
     tokenPostfix: ".rea",
     keywords: [
       "network",
+      "model",
       "species",
       "init",
+      "scenario",
       "reaction",
       "candidate",
       "check",
@@ -58,6 +60,7 @@ export function registerReaLanguage(monaco: Monaco): void {
       "false",
       "for",
       "in",
+      "step",
     ],
     claimKinds: [
       "invariant",
@@ -95,6 +98,7 @@ export function registerReaLanguage(monaco: Monaco): void {
         [/\/\*/, "comment", "@comment"],
         [/#.*$/, "comment"],
         [/\/\/.*$/, "comment"],
+        [/\\$/, "comment"],
         [/\b\d+(?:\.\d+)?\b/, "number"],
         [
           /[A-Za-z_][A-Za-z0-9_-]*/,
@@ -106,7 +110,7 @@ export function registerReaLanguage(monaco: Monaco): void {
             },
           },
         ],
-        [/->|→|=>|⇒|<=|>=|≤|≥|!=|≠|=|<|>/, "operator"],
+        [/->|⟶|→|=>|⟹|⇒|<=|>=|≤|≥|!=|≠|&&|\|\||!|=|<|>|@/, "operator"],
         [/[{}()\[\]]/, "@brackets"],
         [/[+\-*×·]/, "operator"],
         [/[,:;]/, "delimiter"],
@@ -155,14 +159,19 @@ export function registerReaIntelligence(
   intelligenceRegistered.add(monaco);
 
   const keywords = [
+    "model",
     "network",
     "species",
     "init",
+    "scenario",
     "reaction",
     "candidate",
     "check",
     "unless",
     "when",
+    "for",
+    "in",
+    "step",
     "auto",
     "and",
     "or",
