@@ -14,7 +14,13 @@ Cytoscape, с реальным разбором `.rea`, графом модел�
 - **Resizable layout**: перетаскиваемые разделители для браузера, инспектора,
   границы редактор/визуализация, панели состояния и боковой панели Time Lab;
   размеры сохраняются в `localStorage`, двойной клик сбрасывает, кнопка maximize
-  разворачивает панель визуализации (редактор занимает 25%).
+  разворачивает панель визуализации (редактор занимает 25%). На узких окнах
+  ширины адаптивно ограничиваются (`24vw`/`28vw`), а панели состояния и Time Lab
+  сжимаются относительно центра (`38cqw`/`40cqw`), чтобы графики не пропадали.
+- **Визуальные состояния**: единые hover / active / focus-visible для кнопок,
+  вкладок, карточек, полей и селектов; тёмная цветовая схема нативных контролов;
+  hover/pressed-подсветка узлов Cytoscape; тосты отображаются поверх drawer’ов,
+  а Help / Update Center / новая модель взаимоисключающи.
 - **Breadcrumbs** в верхней панели (`group / file`) и адаптивный topbar.
 - **Двуязычный интерфейс RU / EN**: кнопка `RU`/`EN` в topbar (выбор сохраняется
   в `localStorage`); переведены все панели, тосты, подсказки, модалки, графики,
@@ -204,16 +210,16 @@ cargo run -p rea-lsp          # LSP-сервер (stdio)
 - `cargo test --workspace` покрывает engine, bridge, LSP, updater и Tauri-команды
   (включая `verify_model("examples/switch.rea")` и `run_simulation_preview`).
 
-## Релиз 0.18.0
+## Релиз 0.18.1
 
 Актуальный упакованный релиз опубликован на GitHub:
-**https://github.com/DaHataaa/rea-lab/releases/tag/v0.18.0**
+**https://github.com/DaHataaa/rea-lab/releases/tag/v0.18.1**
 
 Артефакты Windows x64:
 
-- `ReaStudio_0.18.0_x64_en-US.msi` — MSI-установщик (system-wide);
-- `ReaStudio_0.18.0_x64-setup.exe` — NSIS `perMachine` (установка в `Program Files`, требует UAC/администратора; используется для обновления в один клик);
-- `ReaStudio_0.18.0_windows_x64_portable.zip` — portable `ReaStudio.exe` + README.
+- `ReaStudio_0.18.1_x64_en-US.msi` — MSI-установщик (system-wide);
+- `ReaStudio_0.18.1_x64-setup.exe` — NSIS `perMachine` (установка в `Program Files`, требует UAC/администратора; используется для обновления в один клик);
+- `ReaStudio_0.18.1_windows_x64_portable.zip` — portable `ReaStudio.exe` + README.
 
 > Установщики `perMachine` ставят приложение в `Program Files`; при установке и
 > одно-кликовом обновлении Windows запросит права администратора (UAC).

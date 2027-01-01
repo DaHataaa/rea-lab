@@ -93,7 +93,7 @@ export function SimulationChart({
       },
       legend: {
         top: 0,
-        left: 62,
+        left: 84,
         right: 64,
         type: "scroll",
         textStyle: { color: "#9fb5cc", fontSize: 10 },

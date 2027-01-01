@@ -283,10 +283,22 @@ function App() {
     (query = "", category: ReferenceCategory | "all" = "all") => {
       setHelpQuery(query);
       setHelpCategory(category);
+      setUpdateOpen(false);
+      setNewModelOpen(false);
       setHelpOpen(true);
     },
     [],
   );
+
+  const toggleHelp = useCallback(() => {
+    if (helpOpen) {
+      setHelpOpen(false);
+      return;
+    }
+    setUpdateOpen(false);
+    setNewModelOpen(false);
+    setHelpOpen(true);
+  }, [helpOpen]);
 
   const checkUpdates = useCallback(async (silent = false) => {
     setUpdateBusy(true);
@@ -320,6 +332,8 @@ function App() {
   }, [checkUpdates]);
 
   const openUpdates = useCallback(() => {
+    setHelpOpen(false);
+    setNewModelOpen(false);
     setUpdateOpen(true);
     setInstallMessage("");
     void checkUpdates(false);
@@ -543,25 +557,27 @@ function App() {
         modelSearchRef.current?.select();
       } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "n") {
         event.preventDefault();
+        setHelpOpen(false);
+        setUpdateOpen(false);
         setNewModelName("NewModel");
         setNewModelTemplate("switch");
         setNewModelError("");
         setNewModelOpen(true);
       } else if (event.key === "F1") {
         event.preventDefault();
-        setHelpOpen((v) => !v);
+        toggleHelp();
       } else if (event.key === "Escape") {
         setHelpOpen(false);
         setUpdateOpen(false);
         setNewModelOpen(false);
       } else if (event.key === "?" && !typing && !event.ctrlKey && !event.metaKey && !event.altKey) {
         event.preventDefault();
-        setHelpOpen(true);
+        toggleHelp();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [toggleHelp]);
 
   useEffect(() => {
     const monaco = monacoRef.current;
@@ -1080,7 +1096,7 @@ function App() {
           </button>
           <button
             className={`btn help-btn ${helpOpen ? "active" : ""}`}
-            onClick={() => setHelpOpen((v) => !v)}
+            onClick={toggleHelp}
             title={t("Rea Reference & Help (F1 или ?)")}
           >
             <HelpCircle size={14} /> Help
@@ -1101,7 +1117,9 @@ function App() {
       <div
         className="workspace"
         style={{
-          gridTemplateColumns: `${sidebarWidth}px 5px minmax(0, 1fr) 5px ${inspectorWidth}px`,
+          // Caps keep the editor/visualization usable on narrow windows even
+          // if the persisted sidebar/inspector widths are large.
+          gridTemplateColumns: `clamp(180px, ${sidebarWidth}px, 24vw) 5px minmax(0, 1fr) 5px clamp(240px, ${inspectorWidth}px, 28vw)`,
         }}
       >
         <aside className="sidebar">
@@ -1112,6 +1130,8 @@ function App() {
               <button
                 className="icon-mini"
                 onClick={() => {
+                  setHelpOpen(false);
+                  setUpdateOpen(false);
                   setNewModelName("NewModel");
                   setNewModelTemplate("switch");
                   setNewModelError("");
@@ -2933,7 +2953,11 @@ function App() {
         </div>
       )}
 
-      {toast && <div className="toast">{toast}</div>}
+      {toast && (
+        <div className="toast" key={toast} role="status" aria-live="polite">
+          {toast}
+        </div>
+      )}
     </div>
   );
 }

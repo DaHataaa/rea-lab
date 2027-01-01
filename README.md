@@ -947,7 +947,7 @@ JupyterLab удобен для ноутбуков, но не является ID
 
 Подробности запуска, установленного окружения и локального GNU/LLVM workaround —
 в [`studio/README.md`](studio/README.md). Актуальный упакованный релиз:
-[Rea Studio v0.18.0](https://github.com/DaHataaa/rea-lab/releases/tag/v0.18.0)
+[Rea Studio v0.18.1](https://github.com/DaHataaa/rea-lab/releases/tag/v0.18.1)
 (MSI, NSIS setup perMachine в Program Files, portable zip + встроенный центр обновлений).
 
 ---

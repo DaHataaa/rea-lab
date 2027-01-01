@@ -56,6 +56,28 @@ const stateStyle: cytoscape.StylesheetJson = [
     },
   },
   {
+    selector: "node.hover",
+    style: {
+      "border-width": 3,
+      "border-color": "#9be7ff",
+      "overlay-color": "#4cc9f0",
+      "overlay-opacity": 0.15,
+      "overlay-padding": 7,
+      "z-index": 15,
+    },
+  },
+  {
+    selector: "node.pressed",
+    style: {
+      "border-width": 4,
+      "border-color": "#ffffff",
+      "overlay-color": "#7dd3fc",
+      "overlay-opacity": 0.27,
+      "overlay-padding": 7,
+      "z-index": 16,
+    },
+  },
+  {
     selector: "node:selected",
     style: {
       "border-width": 4,
@@ -180,6 +202,20 @@ export function StateGraph({
     };
 
     cy.on("zoom", () => setZoom(cy.zoom()));
+    cy.on("mouseover", "node", (evt) => {
+      evt.target.addClass("hover");
+      container.style.cursor = "pointer";
+    });
+    cy.on("mouseout", "node", (evt) => {
+      evt.target.removeClass("hover").removeClass("pressed");
+      container.style.cursor = "";
+    });
+    cy.on("mousedown", "node", (evt) => {
+      evt.target.addClass("pressed");
+    });
+    cy.on("mouseup", "node", (evt) => {
+      evt.target.removeClass("pressed");
+    });
     cy.on("tap", "node", (evt) => {
       const id = evt.target.id();
       onSelectRef.current(Number(id.slice(1)));
@@ -205,6 +241,7 @@ export function StateGraph({
     observer.observe(container);
     return () => {
       observer.disconnect();
+      container.style.cursor = "";
       cy.destroy();
       cyRef.current = null;
     };
@@ -275,7 +312,7 @@ export function StateGraph({
 
   return (
     <div className="state-graph-wrap">
-      <div ref={containerRef} className="state-graph-canvas" />
+      <div ref={containerRef} className="state-graph-canvas interactive" />
       {space.states.length > 0 && (
         <ZoomPanel
           zoomPercent={zoom * 100}

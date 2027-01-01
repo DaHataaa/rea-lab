@@ -83,6 +83,28 @@ const graphStyle: cytoscape.StylesheetJson = [
       opacity: 0.9,
     },
   },
+  {
+    selector: "node.hover",
+    style: {
+      "border-width": 3,
+      "border-color": "#e6f7ff",
+      "overlay-color": "#4cc9f0",
+      "overlay-opacity": 0.15,
+      "overlay-padding": 8,
+      "z-index": 10,
+    },
+  },
+  {
+    selector: "node.pressed",
+    style: {
+      "border-width": 3,
+      "border-color": "#ffffff",
+      "overlay-color": "#7dd3fc",
+      "overlay-opacity": 0.27,
+      "overlay-padding": 8,
+      "z-index": 11,
+    },
+  },
 ];
 
 export function ModelGraph({ analysis }: ModelGraphProps) {
@@ -148,6 +170,20 @@ export function ModelGraph({ analysis }: ModelGraphProps) {
     });
     cyRef.current = cy;
     cy.on("zoom", () => setZoom(cy.zoom()));
+    cy.on("mouseover", "node", (evt) => {
+      evt.target.addClass("hover");
+      container.style.cursor = "pointer";
+    });
+    cy.on("mouseout", "node", (evt) => {
+      evt.target.removeClass("hover").removeClass("pressed");
+      container.style.cursor = "";
+    });
+    cy.on("mousedown", "node", (evt) => {
+      evt.target.addClass("pressed");
+    });
+    cy.on("mouseup", "node", (evt) => {
+      evt.target.removeClass("pressed");
+    });
     // Small graphs would otherwise be zoomed to 300%+ when the panel is
     // expanded; cap the automatic fit so nodes keep a comfortable size.
     const fitCapped = () => {
@@ -171,6 +207,7 @@ export function ModelGraph({ analysis }: ModelGraphProps) {
     observer.observe(container);
     return () => {
       observer.disconnect();
+      container.style.cursor = "";
       cy.destroy();
       cyRef.current = null;
     };
@@ -209,7 +246,10 @@ export function ModelGraph({ analysis }: ModelGraphProps) {
   const empty = !analysis || analysis.species.length === 0;
   return (
     <div className="graph-wrap">
-      <div ref={containerRef} className="graph-canvas" />
+      <div
+        ref={containerRef}
+        className={`graph-canvas ${empty ? "" : "interactive"}`}
+      />
       {empty && (
         <div className="graph-empty">
           {t("Откройте Rea-модель, чтобы построить граф species–reaction")}

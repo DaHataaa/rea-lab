@@ -129,7 +129,7 @@ export function EnsembleChart({
       },
       legend: {
         top: 0,
-        left: 62,
+        left: 84,
         right: 64,
         type: "scroll",
         data: ensemble.species,
