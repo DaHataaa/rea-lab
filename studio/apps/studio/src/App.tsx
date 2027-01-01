@@ -34,10 +34,12 @@ import {
   Circle,
   Download,
   ExternalLink,
+  FileCheck2,
   FileCode2,
   FlaskConical,
   GitBranch,
   HelpCircle,
+  Languages,
   Layers,
   Loader2,
   Maximize2,
@@ -70,16 +72,17 @@ import {
   REA_LANGUAGE_ID,
 } from "./monacoRea";
 import {
-  CATEGORY_LABELS,
+  categoryLabels,
   searchReference,
   type ReferenceCategory,
   type ReferenceEntry,
 } from "./reference";
+import { useI18n, type MessageKey } from "./i18n";
 import "./App.css";
 
 type Panel = "graph" | "state" | "proof" | "time";
 type Busy = "verify" | "certify" | null;
-type ProofTab = "result" | "certs" | "tcb";
+type ProofTab = "result" | "certs" | "checker" | "tcb";
 type TimeView = "trajectories" | "ensemble" | "phase";
 type EditorInstance = Parameters<OnMount>[0];
 
@@ -154,7 +157,7 @@ const HELP_CATEGORIES: Array<ReferenceCategory | "all"> = [
   "trust",
 ];
 
-const PANEL_META: Record<Panel, { label: string; icon: typeof Network }> = {
+const PANEL_META: Record<Panel, { label: MessageKey; icon: typeof Network }> = {
   graph: { label: "Model Graph", icon: Network },
   state: { label: "State Space", icon: GitBranch },
   proof: { label: "Proof Inspector", icon: ShieldCheck },
@@ -162,6 +165,7 @@ const PANEL_META: Record<Panel, { label: string; icon: typeof Network }> = {
 };
 
 function App() {
+  const { lang, t, toggleLang } = useI18n();
   const [workspace, setWorkspace] = useState<WorkspaceInfo | null>(null);
   const [selectedPath, setSelectedPath] = useState("");
   const [content, setContent] = useState("");
@@ -216,6 +220,11 @@ function App() {
   const [selectedCert, setSelectedCert] = useState<CertEntry | null>(null);
   const [axiomResult, setAxiomResult] = useState<AxiomAuditResult | null>(null);
   const [axiomBusy, setAxiomBusy] = useState(false);
+  const [certCheckInput, setCertCheckInput] = useState("");
+  const [certCheckStrict, setCertCheckStrict] = useState(false);
+  const [certCheckBusy, setCertCheckBusy] = useState(false);
+  const [certCheckResult, setCertCheckResult] = useState<CheckCertResult | null>(null);
+  const [exportPath, setExportPath] = useState("");
   const [sidebarWidth, setSidebarWidth, adjustSidebar] = usePersistentSize(
     "rea.sidebarWidth",
     232,
@@ -254,8 +263,11 @@ function App() {
   const editorRef = useRef<EditorInstance | null>(null);
   const monacoRef = useRef<Monaco | null>(null);
   const analysisRef = useRef<ParseResult | null>(null);
+  const langRef = useRef(lang);
+  const certCheckResultRef = useRef<HTMLDivElement | null>(null);
   const handleSaveRef = useRef<() => void>(() => {});
   analysisRef.current = analysis;
+  langRef.current = lang;
 
   const notify = useCallback((message: string) => {
     setToast(message);
@@ -288,6 +300,11 @@ function App() {
   }, []);
 
   useEffect(() => {
+    if (!certCheckResult) return;
+    certCheckResultRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [certCheckResult]);
+
+  useEffect(() => {
     void checkUpdates(true);
     invoke<string>("app_version")
       .then((v) => setAppVersion(v))
@@ -311,30 +328,33 @@ function App() {
           fileName: asset.name,
         });
         setDownloaded(result);
-        notify(`Скачано: ${result.path}`);
+        notify(t("Скачано: {path}", { path: result.path }));
       } catch (error) {
         setUpdateError(String(error));
-        notify(`Ошибка скачивания: ${String(error)}`);
+        notify(t("Ошибка скачивания: {error}", { error: String(error) }));
       } finally {
         setDownloadingUrl(null);
       }
     },
-    [notify],
+    [notify, t],
   );
 
   const launchInstaller = useCallback(async () => {
     if (!downloaded) return;
     setUpdateError("");
     try {
-      const message = await invoke<string>("launch_update_installer", {
+      await invoke<string>("launch_update_installer", {
         path: downloaded.path,
       });
+      const message = t(
+        "Установщик запущен (UAC). Завершите установку и перезапустите Rea Studio.",
+      );
       setInstallMessage(message);
-      notify("Установщик запущен");
+      notify(t("Установщик запущен"));
     } catch (error) {
       setUpdateError(String(error));
     }
-  }, [downloaded, notify]);
+  }, [downloaded, notify, t]);
 
   const installUpdateNow = useCallback(
     async (asset: ReleaseAsset) => {
@@ -347,15 +367,22 @@ function App() {
           url: asset.url,
           fileName: asset.name,
         });
+        const message = result.autoRestart
+          ? t(
+              "Пассивная установка запущена (UAC подтверждён). Rea Studio сейчас закроется и перезапустится автоматически.",
+            )
+          : t(
+              "MSI-установка запущена в пассивном режиме. После завершения откройте Rea Studio заново.",
+            );
         setDownloaded({
           ok: result.ok,
           path: result.path,
           bytes: result.bytes,
-          message: result.message,
+          message,
         });
-        setInstallMessage(result.message);
+        setInstallMessage(message);
         setInstallingNow(true);
-        notify(result.message);
+        notify(message);
         if (result.requiresExit) {
           window.setTimeout(() => {
             void invoke("quit_app").catch(() => {});
@@ -363,12 +390,12 @@ function App() {
         }
       } catch (error) {
         setUpdateError(String(error));
-        notify(`Ошибка установки: ${String(error)}`);
+        notify(t("Ошибка установки: {error}", { error: String(error) }));
       } finally {
         setDownloadingUrl(null);
       }
     },
-    [downloadingUrl, notify],
+    [downloadingUrl, notify, t],
   );
 
   const openModel = useCallback(
@@ -399,15 +426,19 @@ function App() {
         setCertDoc(null);
         setSelectedCert(null);
         setAxiomResult(null);
+        setCertCheckInput("");
+        setCertCheckResult(null);
+        setCertCheckStrict(false);
+        setExportPath("");
         setProofTab("result");
         setPanel("graph");
       } catch (error) {
-        notify(`Ошибка открытия: ${String(error)}`);
+        notify(t("Ошибка открытия: {error}", { error: String(error) }));
       } finally {
         setLoadingModel(false);
       }
     },
-    [notify],
+    [notify, t],
   );
 
   useEffect(() => {
@@ -428,13 +459,15 @@ function App() {
           if (!cancelled) setAnalysis(parsed);
         }
       } catch (error) {
-        if (!cancelled) notify(`Backend недоступен: ${String(error)}`);
+        if (!cancelled) {
+          notify(t("Backend недоступен: {error}", { error: String(error) }));
+        }
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [notify]);
+  }, [notify, t]);
 
   useEffect(() => {
     if (!selectedPath && content === "") return;
@@ -452,7 +485,7 @@ function App() {
   const createNewModel = useCallback(async () => {
     const name = newModelName.trim();
     if (!name) {
-      setNewModelError("Укажите имя модели");
+      setNewModelError(t("Укажите имя модели"));
       return;
     }
     setNewModelBusy(true);
@@ -466,23 +499,23 @@ function App() {
       setWorkspace(info);
       setNewModelOpen(false);
       await openModel(path);
-      notify(`Создана модель ${path}`);
+      notify(t("Создана модель {path}", { path }));
     } catch (error) {
       setNewModelError(String(error));
     } finally {
       setNewModelBusy(false);
     }
-  }, [newModelName, newModelTemplate, notify, openModel]);
+  }, [newModelName, newModelTemplate, notify, openModel, t]);
 
   const refreshWorkspace = useCallback(async () => {
     try {
       const info = await invoke<WorkspaceInfo>("workspace_info");
       setWorkspace(info);
-      notify(`Список моделей обновлён: ${info.models.length}`);
+      notify(t("Список моделей обновлён: {count}", { count: info.models.length }));
     } catch (error) {
-      notify(`Не удалось обновить список: ${String(error)}`);
+      notify(t("Не удалось обновить список: {error}", { error: String(error) }));
     }
-  }, [notify]);
+  }, [notify, t]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -555,14 +588,14 @@ function App() {
       setDirty(false);
       return true;
     } catch (error) {
-      notify(`Не удалось сохранить: ${String(error)}`);
+      notify(t("Не удалось сохранить: {error}", { error: String(error) }));
       return false;
     }
-  }, [content, notify, selectedPath]);
+  }, [content, notify, selectedPath, t]);
 
   const handleSave = useCallback(async () => {
-    if (await saveCurrent()) notify("Сохранено");
-  }, [notify, saveCurrent]);
+    if (await saveCurrent()) notify(t("Сохранено"));
+  }, [notify, saveCurrent, t]);
   handleSaveRef.current = handleSave;
 
   const runStateSpace = useCallback(
@@ -647,13 +680,13 @@ function App() {
     try {
       const result = await invoke<VerifyResult>("verify_model", { path: selectedPath });
       setVerify(result);
-      notify(result.ok ? "Lean принял доказательства" : "Проверка Lean не прошла");
+      notify(result.ok ? t("Lean принял доказательства") : t("Проверка Lean не прошла"));
     } catch (error) {
-      notify(`Ошибка verify: ${String(error)}`);
+      notify(t("Ошибка verify: {error}", { error: String(error) }));
     } finally {
       setBusy(null);
     }
-  }, [dirty, notify, saveCurrent, selectedPath]);
+  }, [dirty, notify, saveCurrent, selectedPath, t]);
 
   const handleCertify = useCallback(async () => {
     if (!selectedPath) return;
@@ -662,10 +695,13 @@ function App() {
     setPanel("proof");
     setProofTab("certs");
     setCertify(null);
+    setCertCheckResult(null);
+    setExportPath("");
     try {
       const result = await invoke<CheckCertResult>("certify_model", { path: selectedPath });
       setCertify(result);
       if (result.certificateJson) {
+        setCertCheckInput(result.certificateJson);
         try {
           const parsed = JSON.parse(result.certificateJson) as CertDocument;
           setCertDoc(parsed);
@@ -684,13 +720,15 @@ function App() {
         setCertDoc(null);
         setSelectedCert(null);
       }
-      notify(result.ok ? "rea-cert/1 проверен независимо" : "Независимая проверка не прошла");
+      notify(
+        result.ok ? t("rea-cert/1 проверен независимо") : t("Независимая проверка не прошла"),
+      );
     } catch (error) {
-      notify(`Ошибка certify: ${String(error)}`);
+      notify(t("Ошибка certify: {error}", { error: String(error) }));
     } finally {
       setBusy(null);
     }
-  }, [dirty, notify, saveCurrent, selectedPath]);
+  }, [dirty, notify, saveCurrent, selectedPath, t]);
 
   const runAxiomAudit = useCallback(async () => {
     setAxiomBusy(true);
@@ -698,7 +736,11 @@ function App() {
     try {
       const result = await invoke<AxiomAuditResult>("axiom_audit");
       setAxiomResult(result);
-      notify(result.ok ? "Аудит аксиом: sorryAx не найден" : "Аудит аксиом не прошёл");
+      notify(
+        result.ok
+          ? t("Аудит аксиом: sorryAx не найден")
+          : t("Аудит аксиом не прошёл"),
+      );
     } catch (error) {
       setAxiomResult({
         ok: false,
@@ -709,7 +751,54 @@ function App() {
     } finally {
       setAxiomBusy(false);
     }
-  }, [notify]);
+  }, [notify, t]);
+
+  const runCertCheck = useCallback(async () => {
+    if (!certCheckInput.trim()) return;
+    setCertCheckBusy(true);
+    setCertCheckResult(null);
+    try {
+      const result = await invoke<CheckCertResult>("check_certificate_json", {
+        certificateJson: certCheckInput,
+        cap: 20000,
+        strict: certCheckStrict,
+      });
+      setCertCheckResult(result);
+      notify(
+        result.ok
+          ? t("Независимый чекер подтвердил сертификат")
+          : t("Независимый чекер отклонил сертификат"),
+      );
+    } catch (error) {
+      setCertCheckResult({
+        ok: false,
+        exitCode: null,
+        output: String(error),
+        elapsedMs: 0,
+        certificateJson: null,
+      });
+      notify(t("Независимый чекер отклонил сертификат"));
+    } finally {
+      setCertCheckBusy(false);
+    }
+  }, [certCheckInput, certCheckStrict, notify, t]);
+
+  const exportArtifact = useCallback(
+    async (fileName: string, content: string) => {
+      try {
+        const path = await invoke<string>("export_artifact", {
+          fileName,
+          content,
+          destDir: null,
+        });
+        setExportPath(path);
+        notify(t("Сохранено: {path}", { path }));
+      } catch (error) {
+        notify(t("Не удалось экспортировать: {error}", { error: String(error) }));
+      }
+    },
+    [notify, t],
+  );
 
   const goToLine = useCallback((line: number) => {
     const editor = editorRef.current;
@@ -727,12 +816,12 @@ function App() {
       const monaco = monacoRef.current;
       const model = editor?.getModel();
       if (!editor || !monaco || !model) {
-        notify("Откройте модель, чтобы вставить шаблон");
+        notify(t("Откройте модель, чтобы вставить шаблон"));
         return;
       }
       const text = entry.insertText ?? entry.example;
       if (!text) {
-        notify("У этого справочного пункта нет шаблона");
+        notify(t("У этого справочного пункта нет шаблона"));
         return;
       }
       const lastLine = model.getLineCount();
@@ -747,9 +836,9 @@ function App() {
       ]);
       editor.revealLineInCenter(model.getLineCount());
       editor.focus();
-      notify(`Шаблон «${entry.title}» добавлен в конец файла`);
+      notify(t("Шаблон «{title}» добавлен в конец файла", { title: entry.title }));
     },
-    [notify],
+    [notify, t],
   );
 
   const onMount: OnMount = (editor, monaco) => {
@@ -761,9 +850,10 @@ function App() {
   };
 
   const filteredHelp = useMemo(
-    () => searchReference(helpQuery, helpCategory),
-    [helpCategory, helpQuery],
+    () => searchReference(helpQuery, helpCategory, lang),
+    [helpCategory, helpQuery, lang],
   );
+  const helpCategoryLabels = useMemo(() => categoryLabels(lang), [lang]);
 
   const modelGroups = useMemo(() => {
     const groups = new Map<string, { models: ModelFile[]; total: number }>();
@@ -921,26 +1011,26 @@ function App() {
                 </>
               )}
               <span className="model-path">{selectedFileName}</span>
-              {dirty && <span className="dirty-dot" title="Есть несохранённые изменения" />}
+              {dirty && <span className="dirty-dot" title={t("Есть несохранённые изменения")} />}
             </>
           ) : (
-            <span className="muted">Открытие рабочего пространства…</span>
+            <span className="muted">{t("Открытие рабочего пространства…")}</span>
           )}
         </div>
 
         <div className="topbar-actions">
           <span
             className={`pill ${workspace?.leanAvailable ? "pill-ok" : "pill-warn"}`}
-            title={workspace?.leanVersion ?? "Lean toolchain не найден"}
+            title={workspace?.leanVersion ?? t("Lean toolchain не найден")}
           >
             <Circle size={8} fill="currentColor" strokeWidth={0} />
-            {workspace?.leanAvailable ? "Lean ready" : "Lean offline"}
+            {workspace?.leanAvailable ? t("Lean готов") : t("Lean недоступен")}
           </span>
           <button
             className="btn"
             onClick={() => void handleSave()}
             disabled={!selectedPath || !dirty || busy !== null}
-            title="Сохранить (Ctrl/Cmd+S)"
+            title={t("Сохранить (Ctrl/Cmd+S)")}
           >
             <Save size={14} /> Save
           </button>
@@ -956,7 +1046,7 @@ function App() {
             className="btn"
             onClick={() => void handleCertify()}
             disabled={!selectedPath || busy !== null}
-            title="Экспорт rea-cert/1 + независимый check-cert"
+            title={t("Экспорт rea-cert/1 + независимый check-cert")}
           >
             {busy === "certify" ? <Loader2 size={14} className="spin" /> : <BadgeCheck size={14} />}
             Certify
@@ -966,8 +1056,8 @@ function App() {
             onClick={openUpdates}
             title={
               updateInfo?.updateAvailable
-                ? `Доступно обновление v${updateInfo.latestVersion}`
-                : "Проверить обновления на GitHub"
+                ? t("Доступно обновление v{version}", { version: updateInfo.latestVersion })
+                : t("Проверить обновления на GitHub")
             }
           >
             {updateBusy ? <Loader2 size={14} className="spin" /> : <RefreshCw size={14} />}
@@ -977,9 +1067,19 @@ function App() {
           <button
             className={`btn help-btn ${helpOpen ? "active" : ""}`}
             onClick={() => setHelpOpen((v) => !v)}
-            title="Rea Reference & Help (F1 или ?)"
+            title={t("Rea Reference & Help (F1 или ?)")}
           >
             <HelpCircle size={14} /> Help
+          </button>
+          <button
+            type="button"
+            className="btn lang-btn"
+            onClick={toggleLang}
+            title={t("Сменить язык")}
+            aria-label={t("Сменить язык")}
+          >
+            <Languages size={14} />
+            <span>{lang === "ru" ? "RU" : "EN"}</span>
           </button>
         </div>
       </header>
@@ -992,7 +1092,7 @@ function App() {
       >
         <aside className="sidebar">
           <div className="sidebar-title">
-            <span>Workspace</span>
+            <span>{t("Workspace")}</span>
             <div className="sidebar-title-actions">
               <span className="count-badge">{workspace?.models.length ?? 0}</span>
               <button
@@ -1003,14 +1103,14 @@ function App() {
                   setNewModelError("");
                   setNewModelOpen(true);
                 }}
-                title="Новая модель из шаблона (Ctrl/Cmd+N)"
+                title={t("Новая модель из шаблона (Ctrl/Cmd+N)")}
               >
                 <Plus size={13} />
               </button>
               <button
                 className="icon-mini"
                 onClick={() => void refreshWorkspace()}
-                title="Обновить список моделей"
+                title={t("Обновить список моделей")}
               >
                 <RefreshCw size={12} />
               </button>
@@ -1026,14 +1126,14 @@ function App() {
               ref={modelSearchRef}
               value={modelQuery}
               onChange={(e) => setModelQuery(e.target.value)}
-              placeholder="Поиск моделей…"
-              title="Поиск по имени, пути и группе · Ctrl/Cmd+P"
+              placeholder={t("Поиск моделей…")}
+              title={t("Поиск по имени, пути и группе · Ctrl/Cmd+P")}
             />
             {modelQuery && (
               <button
                 className="help-clear"
                 onClick={() => setModelQuery("")}
-                title="Очистить поиск"
+                title={t("Очистить поиск")}
               >
                 <X size={11} />
               </button>
@@ -1044,7 +1144,7 @@ function App() {
             {modelGroups.length === 0 && (
               <div className="sidebar-empty">
                 <Search size={15} />
-                <span>Ничего не найдено</span>
+                <span>{t("Ничего не найдено")}</span>
               </div>
             )}
             {modelGroups.map(({ group, models, total, collapsed }) => (
@@ -1052,7 +1152,7 @@ function App() {
                 <button
                   className="group-label group-toggle"
                   onClick={() => toggleGroup(group)}
-                  title={collapsed ? "Развернуть группу" : "Свернуть группу"}
+                  title={collapsed ? t("Развернуть группу") : t("Свернуть группу")}
                 >
                   {collapsed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
                   <span className="group-dot" />
@@ -1063,7 +1163,7 @@ function App() {
                 </button>
                 {!collapsed &&
                   (models.length === 0 ? (
-                    <div className="group-empty">нет совпадений</div>
+                    <div className="group-empty">{t("нет совпадений")}</div>
                   ) : (
                     models.map((model) => (
                       <button
@@ -1071,7 +1171,7 @@ function App() {
                         className={`model-item ${selectedPath === model.path ? "active" : ""}`}
                         onClick={() => void openModel(model.path)}
                         disabled={loadingModel}
-                        title={`${model.path}\n${model.species} видов · ${model.reactions} реакций · ${model.claims} утверждений`}
+                        title={`${model.path}\n${t("{species} видов · {reactions} реакций · {claims} утверждений", { species: model.species, reactions: model.reactions, claims: model.claims })}`}
                       >
                         <FileCode2 size={14} />
                         <span className="model-item-main">
@@ -1089,11 +1189,13 @@ function App() {
 
           <div className="sidebar-footer">
             <div className="trust-title">
-              <ShieldCheck size={13} /> Trust boundary
+              <ShieldCheck size={13} /> {t("Trust boundary")}
             </div>
             <p>
-              Анализ и симуляция недоверенные. Статус «доказано» ставится только после ядра
-              Lean и независимого <code>rea-cert/1</code>.
+              {t(
+                "Анализ и симуляция недоверенные. Статус «доказано» ставится только после ядра Lean и независимого",
+              )}{" "}
+              <code>rea-cert/1</code>.
             </p>
           </div>
         </aside>
@@ -1102,7 +1204,7 @@ function App() {
           orientation="vertical"
           onDrag={adjustSidebar}
           onDoubleClick={() => setSidebarWidth(232)}
-          title="Ширина браузера · двойной клик — сбросить"
+          title={t("Ширина браузера · двойной клик — сбросить")}
         />
 
         <main className="center" ref={centerRef}>
@@ -1127,7 +1229,11 @@ function App() {
                 value={content}
                 beforeMount={(monaco) => {
                   registerReaLanguage(monaco);
-                  registerReaIntelligence(monaco, () => analysisRef.current);
+                  registerReaIntelligence(
+                    monaco,
+                    () => analysisRef.current,
+                    () => langRef.current,
+                  );
                 }}
                 onMount={onMount}
                 onChange={(value) => {
@@ -1160,7 +1266,7 @@ function App() {
               adjustCenterSplit((delta / Math.max(1, height)) * 100);
             }}
             onDoubleClick={() => setCenterSplit(54)}
-            title="Высота редактора / панели визуализации · двойной клик — сбросить"
+            title={t("Высота редактора / панели визуализации · двойной клик — сбросить")}
           />
 
           <section className="bottom-panel">
@@ -1184,7 +1290,7 @@ function App() {
                       }
                     }}
                   >
-                    <Icon size={14} /> {meta.label}
+                    <Icon size={14} /> {t(meta.label)}
                   </button>
                 );
               })}
@@ -1197,8 +1303,8 @@ function App() {
                 onClick={() => setCenterSplit(centerSplit <= 32 ? 52 : 25)}
                 title={
                   centerSplit <= 32
-                    ? "Вернуть редактору место"
-                    : "Развернуть панель визуализации"
+                    ? t("Вернуть редактору место")
+                    : t("Развернуть панель визуализации")
                 }
               >
                 {centerSplit <= 32 ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
@@ -1218,7 +1324,7 @@ function App() {
                         disabled={!selectedPath || spaceBusy}
                       >
                         {spaceBusy ? <Loader2 size={14} className="spin" /> : <GitBranch size={14} />}
-                        {space ? "Перестроить граф" : "Построить State Space"}
+                        {space ? t("Перестроить граф") : t("Построить State Space")}
                       </button>
                       <label className="state-control">
                         cap
@@ -1227,12 +1333,19 @@ function App() {
                           min={1}
                           max={20000}
                           value={spaceCap}
-                          onChange={(e) => setSpaceCap(Number(e.target.value) || 1)}
+                          onChange={(e) =>
+                            setSpaceCap(
+                              Math.min(
+                                20000,
+                                Math.max(1, Math.trunc(Number(e.target.value)) || 1),
+                              ),
+                            )
+                          }
                         />
                       </label>
                       {(analysis?.inits.length ?? 0) > 1 && (
                         <label className="state-control scenario-control">
-                          сценарий
+                          {t("сценарий")}
                           <select
                             value={initIndex}
                             onChange={(e) => {
@@ -1292,7 +1405,7 @@ function App() {
                           orientation="vertical"
                           onDrag={(delta) => adjustStateSide(-delta)}
                           onDoubleClick={() => setStateSideWidth(230)}
-                          title="Ширина панели состояния · двойной клик — сбросить"
+                          title={t("Ширина панели состояния · двойной клик — сбросить")}
                         />
                         <aside
                           className="state-side"
@@ -1301,7 +1414,7 @@ function App() {
                           {selectedNode ? (
                             <>
                               <div className="state-side-title">
-                                Состояние #{selectedNode.id}
+                                {t("Состояние #{id}", { id: selectedNode.id })}
                                 {selectedNode.id === space.initial && (
                                   <span className="state-tag initial">initial</span>
                                 )}
@@ -1317,9 +1430,9 @@ function App() {
                                   </div>
                                 ))}
                               </div>
-                              <div className="section-kicker">Включённые реакции</div>
+                              <div className="section-kicker">{t("Включённые реакции")}</div>
                               {selectedNode.enabled.length === 0 ? (
-                                <div className="empty-note">Тупик: реакций нет.</div>
+                                <div className="empty-note">{t("Тупик: реакций нет.")}</div>
                               ) : (
                                 <div className="enabled-chips">
                                   {selectedNode.enabled.map((ri) => (
@@ -1332,17 +1445,18 @@ function App() {
                             </>
                           ) : (
                             <div className="empty-note">
-                              Кликните по состоянию в графе, чтобы увидеть концентрации и
-                              включённые реакции.
+                              {t(
+                                "Кликните по состоянию в графе, чтобы увидеть концентрации и включённые реакции.",
+                              )}
                             </div>
                           )}
 
                           {pathWitness.edges.length > 0 && (
                             <div className="witness-section">
                               <div className="section-kicker">
-                                <GitBranch size={12} /> Путь от initial
+                                <GitBranch size={12} /> {t("Путь от initial")}
                                 <span className="kicker-count">
-                                  {pathWitness.edges.length} шагов
+                                  {t("{n} шагов", { n: pathWitness.edges.length })}
                                 </span>
                               </div>
                               <div className="witness-path">
@@ -1371,15 +1485,15 @@ function App() {
                           {space.cycle && (
                             <div className="witness-section">
                               <div className="section-kicker">
-                                <RefreshCw size={12} /> Цикл
+                                <RefreshCw size={12} /> {t("Цикл")}
                                 <span className="kicker-count">
-                                  {space.cycle.nodes.length} состояний
+                                  {t("{n} состояний", { n: space.cycle.nodes.length })}
                                 </span>
                                 <button
                                   className={`witness-toggle ${highlightCycle ? "active" : ""}`}
                                   onClick={() => setHighlightCycle((v) => !v)}
                                 >
-                                  {highlightCycle ? "Скрыть" : "Показать"}
+                                  {highlightCycle ? t("Скрыть") : t("Показать")}
                                 </button>
                               </div>
                               <div className="witness-path">
@@ -1408,7 +1522,7 @@ function App() {
                           {space.deadlocks.length > 0 && (
                             <div className="state-deadlocks">
                               <div className="section-kicker">
-                                <AlertTriangle size={12} /> Тупики
+                                <AlertTriangle size={12} /> {t("Тупики")}
                               </div>
                               <div className="deadlock-list">
                                 {space.deadlocks.slice(0, 12).map((id) => (
@@ -1434,8 +1548,10 @@ function App() {
                           </div>
                           {space.truncated && (
                             <div className="state-truncated">
-                              Достигнут cap={spaceCap}: показана часть достижимого пространства.
-                              Увеличьте cap и перестройте граф.
+                              {t(
+                                "Достигнут cap={cap}: показана часть достижимого пространства. Увеличьте cap и перестройте граф.",
+                                { cap: spaceCap },
+                              )}
                             </div>
                           )}
                         </aside>
@@ -1445,14 +1561,15 @@ function App() {
                         {spaceBusy ? (
                           <>
                             <Loader2 size={18} className="spin" />
-                            <p>Строим достижимые состояния…</p>
+                            <p>{t("Строим достижимые состояния…")}</p>
                           </>
                         ) : (
                           <>
                             <GitBranch size={18} />
                             <p>
-                              Нажмите «Построить State Space», чтобы выполнить BFS в Rust-движке:
-                              вершины — состояния, рёбра — реакции, тупики и циклы подсвечиваются.
+                              {t(
+                                "Нажмите «Построить State Space», чтобы выполнить BFS в Rust-движке: вершины — состояния, рёбра — реакции, тупики и циклы подсвечиваются.",
+                              )}
                             </p>
                           </>
                         )}
@@ -1466,10 +1583,10 @@ function App() {
                 <div className="proof-panel">
                   <div className="proof-claims">
                     <div className="section-kicker">
-                      <ShieldCheck size={13} /> Утверждения модели
+                      <ShieldCheck size={13} /> {t("Утверждения модели")}
                     </div>
                     {(analysis?.claims ?? []).length === 0 && (
-                      <div className="empty-note">В модели нет `check`-утверждений.</div>
+                      <div className="empty-note">{t("В модели нет `check`-утверждений.")}</div>
                     )}
                     {(analysis?.claims ?? []).map((claim) => (
                       <div className="claim-row" key={`${claim.kind}-${claim.name}`}>
@@ -1478,7 +1595,7 @@ function App() {
                         <span className="claim-line">:{claim.line}</span>
                         <button
                           className="help-mini"
-                          title={`Справка: check ${claim.kind}`}
+                          title={t("Справка: check {kind}", { kind: claim.kind })}
                           onClick={() => openHelp(claim.kind, "claim")}
                         >
                           <HelpCircle size={12} />
@@ -1487,12 +1604,12 @@ function App() {
                           className={`claim-status ${claimStatus}`}
                           title={
                             claimStatus === "verified"
-                              ? "Проверено ядром Lean"
+                              ? t("Проверено ядром Lean")
                               : claimStatus === "failed"
-                                ? "Lean отклонил доказательство"
+                                ? t("Lean отклонил доказательство")
                                 : claimStatus === "stale"
-                                  ? "Модель изменена — перепроверьте"
-                                  : "Ещё не проверялось"
+                                  ? t("Модель изменена — перепроверьте")
+                                  : t("Ещё не проверялось")
                           }
                         >
                           {claimStatus === "verified" ? (
@@ -1533,20 +1650,26 @@ function App() {
                         className={`proof-tab ${proofTab === "result" ? "active" : ""}`}
                         onClick={() => setProofTab("result")}
                       >
-                        <Terminal size={13} /> Результат
+                        <Terminal size={13} /> {t("Результат")}
                       </button>
                       <button
                         className={`proof-tab ${proofTab === "certs" ? "active" : ""}`}
                         onClick={() => setProofTab("certs")}
                       >
-                        <BadgeCheck size={13} /> Сертификаты
+                        <BadgeCheck size={13} /> {t("Сертификаты")}
                         {certDoc && <span className="count-badge">{certEntries.length}</span>}
+                      </button>
+                      <button
+                        className={`proof-tab ${proofTab === "checker" ? "active" : ""}`}
+                        onClick={() => setProofTab("checker")}
+                      >
+                        <FileCheck2 size={13} /> {t("Проверка JSON")}
                       </button>
                       <button
                         className={`proof-tab ${proofTab === "tcb" ? "active" : ""}`}
                         onClick={() => setProofTab("tcb")}
                       >
-                        <ShieldCheck size={13} /> TCB / Доверие
+                        <ShieldCheck size={13} /> {t("TCB / Доверие")}
                       </button>
                     </div>
 
@@ -1556,9 +1679,10 @@ function App() {
                           <div className="empty-result">
                             <Sparkles size={18} />
                             <p>
-                              Запусти <b>Lean build</b>, чтобы сгенерировать и проверить
-                              доказательства, или <b>Certify</b>, чтобы экспортировать JSON и
-                              прогнать независимый чекер.
+                              {t("Запусти")} <b>Lean build</b>
+                              {t(", чтобы сгенерировать и проверить доказательства, или")}{" "}
+                              <b>Certify</b>
+                              {t(", чтобы экспортировать JSON и прогнать независимый чекер.")}
                             </p>
                           </div>
                         )}
@@ -1566,7 +1690,11 @@ function App() {
                           <div className={`result-card ${verify.ok ? "ok" : "fail"}`}>
                             <div className="result-head">
                               {verify.ok ? <CheckCircle2 size={16} /> : <XCircle size={16} />}
-                              <b>{verify.ok ? "Lean принял доказательства" : "Lean отклонил"}</b>
+                              <b>
+                                {verify.ok
+                                  ? t("Lean принял доказательства")
+                                  : t("Lean отклонил")}
+                              </b>
                               <span className="result-time">{verify.elapsedMs} ms</span>
                             </div>
                             {verify.moduleStatuses.length > 0 && (
@@ -1594,7 +1722,11 @@ function App() {
                           <div className={`result-card ${certify.ok ? "ok" : "fail"}`}>
                             <div className="result-head">
                               {certify.ok ? <CheckCircle2 size={16} /> : <XCircle size={16} />}
-                              <b>{certify.ok ? "rea-cert/1 проверен независимо" : "Ошибка check-cert"}</b>
+                              <b>
+                                {certify.ok
+                                  ? t("rea-cert/1 проверен независимо")
+                                  : t("Ошибка check-cert")}
+                              </b>
                               <span className="result-time">{certify.elapsedMs} ms</span>
                             </div>
                             <pre>{certify.output}</pre>
@@ -1604,10 +1736,17 @@ function App() {
                           <div className="empty-result">
                             <BadgeCheck size={18} />
                             <p>
-                              Нажми <b>Certify</b>: Studio экспортирует <code>rea-cert/1</code>,
-                              проверит его независимым <code>check-cert</code> и покажет payload и
-                              Lean-код каждого сертификата.
+                              {t("Нажми")} <b>Certify</b>
+                              {t(": Studio экспортирует")} <code>rea-cert/1</code>
+                              {t(", проверит его независимым")} <code>check-cert</code>{" "}
+                              {t("и покажет payload и Lean-код каждого сертификата.")}
                             </p>
+                          </div>
+                        )}
+                        {exportPath && (
+                          <div className="export-note">
+                            <CheckCircle2 size={13} />
+                            <span>{t("Сохранено: {path}", { path: exportPath })}</span>
                           </div>
                         )}
                         {certDoc && (
@@ -1640,6 +1779,43 @@ function App() {
                                   <code>{selectedCert.claim.theorem}</code>
                                 </div>
                                 <div className="cert-desc">{selectedCert.claim.description}</div>
+                                <div className="cert-detail-actions">
+                                  <button
+                                    type="button"
+                                    className="btn tiny"
+                                    onClick={() =>
+                                      void exportArtifact(
+                                        `${certDoc?.network ?? "rea"}_rea-cert.json`,
+                                        JSON.stringify(certDoc, null, 2),
+                                      )
+                                    }
+                                    title={t(
+                                      "Экспортированные файлы складываются в папку Downloads/ReaStudio-exports.",
+                                    )}
+                                  >
+                                    <Download size={12} /> {t("Экспорт JSON")}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="btn tiny"
+                                    onClick={() =>
+                                      void exportArtifact(
+                                        `${selectedCert.module}_${selectedCert.claim.name}.lean`,
+                                        selectedCert.claim.lean,
+                                      )
+                                    }
+                                    title={t(
+                                      "Экспортированные файлы складываются в папку Downloads/ReaStudio-exports.",
+                                    )}
+                                  >
+                                    <Download size={12} /> {t("Экспорт Lean")}
+                                  </button>
+                                  <span className="cert-export-hint">
+                                    {t(
+                                      "Экспортированные файлы складываются в папку Downloads/ReaStudio-exports.",
+                                    )}
+                                  </span>
+                                </div>
                                 <div className="section-kicker">Payload</div>
                                 <pre>{JSON.stringify(selectedCert.claim.payload, null, 2)}</pre>
                                 <div className="section-kicker">Lean</div>
@@ -1651,25 +1827,119 @@ function App() {
                       </>
                     )}
 
+                    {proofTab === "checker" && (
+                      <div className="cert-checker">
+                        <div className="checker-head">
+                          <FileCheck2 size={17} />
+                          <div>
+                            <b>{t("Проверка JSON-сертификата")}</b>
+                            <p>
+                              {t(
+                                "Вставьте JSON сертификата rea-cert/1 или подставьте результат Certify. Проверка идёт отдельной реализацией check-cert, не импортирующей генератор.",
+                              )}
+                            </p>
+                          </div>
+                        </div>
+                        <label className="checker-strict">
+                          <input
+                            type="checkbox"
+                            checked={certCheckStrict}
+                            onChange={(e) => setCertCheckStrict(e.target.checked)}
+                          />
+                          <span>{t("Строгий режим (запретить kernel-only)")}</span>
+                        </label>
+                        <textarea
+                          className="checker-input"
+                          spellCheck={false}
+                          value={certCheckInput}
+                          onChange={(e) => setCertCheckInput(e.target.value)}
+                          placeholder='{"schema": "rea-cert/1", "network": "...", ...}'
+                        />
+                        <div className="checker-actions">
+                          <button
+                            type="button"
+                            className="btn primary"
+                            onClick={() => void runCertCheck()}
+                            disabled={certCheckBusy || !certCheckInput.trim()}
+                          >
+                            {certCheckBusy ? (
+                              <Loader2 size={14} className="spin" />
+                            ) : (
+                              <FileCheck2 size={14} />
+                            )}
+                            {t("Проверить (check-cert)")}
+                          </button>
+                          {certDoc && (
+                            <button
+                              type="button"
+                              className="btn"
+                              onClick={() => setCertCheckInput(JSON.stringify(certDoc, null, 2))}
+                            >
+                              <BadgeCheck size={14} /> {t("Подставить сертификат Certify")}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className="btn"
+                            onClick={() => {
+                              setCertCheckInput("");
+                              setCertCheckResult(null);
+                            }}
+                            disabled={!certCheckInput && !certCheckResult}
+                          >
+                            <X size={14} /> {t("Очистить")}
+                          </button>
+                        </div>
+                        {certCheckResult && (
+                          <div
+                            ref={certCheckResultRef}
+                            className={`result-card ${certCheckResult.ok ? "ok" : "fail"}`}
+                          >
+                            <div className="result-head">
+                              {certCheckResult.ok ? (
+                                <CheckCircle2 size={16} />
+                              ) : (
+                                <XCircle size={16} />
+                              )}
+                              <b>
+                                {certCheckResult.ok
+                                  ? t("Независимый чекер подтвердил сертификат")
+                                  : t("Независимый чекер отклонил сертификат")}
+                              </b>
+                              <span className="result-time">{certCheckResult.elapsedMs} ms</span>
+                            </div>
+                            <pre>{certCheckResult.output}</pre>
+                          </div>
+                        )}
+                        <div className="checker-note">
+                          {t(
+                            "Независимый check-cert не заменяет Lean: символические always вне перебора помечаются kernel-only и запрещаются в строгом режиме.",
+                          )}
+                        </div>
+                      </div>
+                    )}
+
                     {proofTab === "tcb" && (
                       <div className="tcb-panel">
                         <div className="tcb-grid">
                           <div className="tcb-card">
                             <div className="update-label">Lean toolchain</div>
-                            <b>{workspace?.leanVersion ?? "не найден"}</b>
+                            <b>{workspace?.leanVersion ?? t("не найден")}</b>
                           </div>
                           <div className="tcb-card">
                             <div className="update-label">Trusted base</div>
-                            <span>Lean kernel + Rea/Semantics.lean + стандартные аксиомы</span>
+                            <span>
+                              {t("Lean kernel + Rea/Semantics.lean + стандартные аксиомы")}
+                            </span>
                           </div>
                           <div className="tcb-card">
-                            <div className="update-label">Последний Verify</div>
+                            <div className="update-label">{t("Последний Verify")}</div>
                             <b>
                               {verify
                                 ? verify.ok
                                   ? `OK · ${verify.elapsedMs} ms`
                                   : "FAIL"
-                                : "не запускался"}
+                                : t("не запускался")}
                             </b>
                           </div>
                           <div className="tcb-card">
@@ -1679,7 +1949,7 @@ function App() {
                                 ? certify.ok
                                   ? `OK · ${certify.elapsedMs} ms`
                                   : "FAIL"
-                                : "не запускался"}
+                                : t("не запускался")}
                             </b>
                           </div>
                         </div>
@@ -1694,7 +1964,7 @@ function App() {
                             ) : (
                               <ShieldCheck size={14} />
                             )}
-                            Проверить аксиомы (sorryAx)
+                            {t("Проверить аксиомы (sorryAx)")}
                           </button>
                         </div>
                         {axiomResult && (
@@ -1705,17 +1975,22 @@ function App() {
                               ) : (
                                 <XCircle size={16} />
                               )}
-                              <b>{axiomResult.ok ? "Аудит аксиом пройден" : "Аудит аксиом не прошёл"}</b>
+                              <b>
+                                {axiomResult.ok
+                                  ? t("Аудит аксиом пройден")
+                                  : t("Аудит аксиом не прошёл")}
+                              </b>
                               <span className="result-time">{axiomResult.elapsedMs} ms</span>
                             </div>
                             <pre>{axiomResult.output}</pre>
                           </div>
                         )}
                         <div className="tcb-note">
-                          Доказанной считается только теорема, принятая ядром Lean. Парсер,
-                          Rust-движок, симуляция и UI недоверенные; независимый{" "}
-                          <code>check-cert</code> — дополнительный контроль генератора, а не
-                          замена Lean.
+                          {t(
+                            "Доказанной считается только теорема, принятая ядром Lean. Парсер, Rust-движок, симуляция и UI недоверенные; независимый",
+                          )}{" "}
+                          <code>check-cert</code>{" "}
+                          {t("— дополнительный контроль генератора, а не замена Lean.")}
                         </div>
                       </div>
                     )}
@@ -1730,16 +2005,20 @@ function App() {
                       <div className="time-toolbar-title">
                         <Microscope size={15} /> Time Lab
                       </div>
-                      <div className="time-view-tabs" role="tablist" aria-label="Режим Time Lab">
+                      <div
+                        className="time-view-tabs"
+                        role="tablist"
+                        aria-label={t("Режим Time Lab")}
+                      >
                         <button
                           type="button"
                           role="tab"
                           aria-selected={timeView === "trajectories"}
                           className={`time-view-tab ${timeView === "trajectories" ? "active" : ""}`}
                           onClick={() => setTimeView("trajectories")}
-                          title="Гиллеспи и ODE-траектории во времени"
+                          title={t("Гиллеспи и ODE-траектории во времени")}
                         >
-                          <ChartLine size={13} /> Траектории
+                          <ChartLine size={13} /> {t("Траектории")}
                         </button>
                         <button
                           type="button"
@@ -1747,9 +2026,9 @@ function App() {
                           aria-selected={timeView === "ensemble"}
                           className={`time-view-tab ${timeView === "ensemble" ? "active" : ""}`}
                           onClick={() => setTimeView("ensemble")}
-                          title="Ансамбль независимых Gillespie-прогонов: средние и p10–p90"
+                          title={t("Ансамбль независимых Gillespie-прогонов: средние и p10–p90")}
                         >
-                          <Layers size={13} /> Ансамбль
+                          <Layers size={13} /> {t("Ансамбль")}
                         </button>
                         <button
                           type="button"
@@ -1757,9 +2036,11 @@ function App() {
                           aria-selected={timeView === "phase"}
                           className={`time-view-tab ${timeView === "phase" ? "active" : ""}`}
                           onClick={() => setTimeView("phase")}
-                          title="Фазовый портрет: концентрации двух видов друг против друга"
+                          title={t(
+                            "Фазовый портрет: концентрации двух видов друг против друга",
+                          )}
                         >
-                          <ChartScatter size={13} /> Фазовый портрет
+                          <ChartScatter size={13} /> {t("Фазовый портрет")}
                         </button>
                       </div>
                       <div className="time-toolbar-spacer" />
@@ -1774,7 +2055,9 @@ function App() {
                           </span>
                           <span className="stat-chip">seed {simulation.seed}</span>
                           {timeView === "ensemble" && ensemble && (
-                            <span className="stat-chip cycle">{ensemble.runs} прогонов</span>
+                            <span className="stat-chip cycle">
+                              {t("{n} прогонов", { n: ensemble.runs })}
+                            </span>
                           )}
                           {timeView !== "ensemble" && ode && (
                             <span className="stat-chip cycle">ODE {ode.method}</span>
@@ -1786,7 +2069,7 @@ function App() {
                     <div className="time-toolbar-controls">
                       <div className="sim-controls">
                         <label>
-                          Шагов
+                          {t("Шагов")}
                           <input
                             type="number"
                             min={1}
@@ -1821,8 +2104,8 @@ function App() {
                           />
                         </label>
                         {timeView === "ensemble" && (
-                          <label title="Число независимых Gillespie-прогонов">
-                            Прогонов
+                          <label title={t("Число независимых Gillespie-прогонов")}>
+                            {t("Прогонов")}
                             <input
                               type="number"
                               min={1}
@@ -1850,12 +2133,12 @@ function App() {
                           ) : (
                             <Play size={14} />
                           )}
-                          Запустить
+                          {t("Запустить")}
                         </button>
                         {timeView !== "ensemble" && (ode || simulation) && (
                           <label
                             className="ode-toggle"
-                            title="Показать детерминированную траекторию (RK4)"
+                            title={t("Показать детерминированную траекторию (RK4)")}
                           >
                             <input
                               type="checkbox"
@@ -1870,7 +2153,9 @@ function App() {
                       {timeView === "phase" && (
                         <div className="phase-selectors">
                           {timeSpecies.length < 2 ? (
-                            <span className="phase-hint">Для фазового портрета нужно минимум 2 вида</span>
+                            <span className="phase-hint">
+                              {t("Для фазового портрета нужно минимум 2 вида")}
+                            </span>
                           ) : (
                             <>
                               <label className="time-select">
@@ -1909,9 +2194,9 @@ function App() {
                         <div className="phase-selectors">
                           <label
                             className="time-select"
-                            title="Вид, для которого рисуется полоса p10–p90"
+                            title={t("Вид, для которого рисуется полоса p10–p90")}
                           >
-                            Полоса p10–p90
+                            {t("Полоса p10–p90")}
                             <select
                               value={safeEnsembleFocus}
                               onChange={(e) => setEnsembleFocus(Number(e.target.value))}
@@ -1943,9 +2228,11 @@ function App() {
                           <div className="time-chart-empty">
                             <Layers size={22} />
                             <p>
-                              Нажми «Запустить», чтобы получить ансамбль из{" "}
-                              <b>{simRuns}</b> независимых Gillespie-прогонов: средние
-                              траектории всех видов и полосу p10–p90 для выбранного вида.
+                              {t("Нажми «Запустить», чтобы получить ансамбль из")}{" "}
+                              <b>{simRuns}</b>{" "}
+                              {t(
+                                "независимых Gillespie-прогонов: средние траектории всех видов и полосу p10–p90 для выбранного вида.",
+                              )}
                             </p>
                           </div>
                         )
@@ -1963,8 +2250,10 @@ function App() {
                             <ChartScatter size={22} />
                             <p>
                               {simulation
-                                ? "Для фазового портрета нужно минимум два вида."
-                                : "Нажми «Запустить», чтобы построить фазовый портрет: концентрации двух видов друг против друга, траектория Гиллеспи и ODE-кривая."}
+                                ? t("Для фазового портрета нужно минимум два вида.")
+                                : t(
+                                    "Нажми «Запустить», чтобы построить фазовый портрет: концентрации двух видов друг против друга, траектория Гиллеспи и ODE-кривая.",
+                                  )}
                             </p>
                           </div>
                         )
@@ -1978,9 +2267,10 @@ function App() {
                         <div className="time-chart-empty">
                           <Microscope size={22} />
                           <p>
-                            Нажми «Запустить», чтобы получить Gillespie-трассу, ODE-траекторию
-                            RK4 и график концентраций видов во времени. Скорости берутся из{" "}
-                            <code>rate = r</code> реакций.
+                            {t(
+                              "Нажми «Запустить», чтобы получить Gillespie-трассу, ODE-траекторию RK4 и график концентраций видов во времени. Скорости берутся из",
+                            )}{" "}
+                            <code>rate = r</code> {t("реакций.")}
                           </p>
                         </div>
                       )}
@@ -1990,7 +2280,7 @@ function App() {
                       orientation="vertical"
                       onDrag={(delta) => adjustTimeSide(-delta)}
                       onDoubleClick={() => setTimeSideWidth(248)}
-                      title="Ширина панели Time Lab · двойной клик — сбросить"
+                      title={t("Ширина панели Time Lab · двойной клик — сбросить")}
                     />
 
                     <aside
@@ -2001,9 +2291,9 @@ function App() {
                         ensemble ? (
                           <>
                             <div className="section-kicker">
-                              <Layers size={12} /> Ансамбль
+                              <Layers size={12} /> {t("Ансамбль")}
                               <span className="kicker-count">
-                                {ensemble.runs} прогонов
+                                {t("{n} прогонов", { n: ensemble.runs })}
                               </span>
                             </div>
                             <div className="ensemble-stats">
@@ -2014,20 +2304,20 @@ function App() {
                                 </b>
                               </div>
                               <div className="ensemble-stat">
-                                <span>Событий (ср.)</span>
+                                <span>{t("Событий (ср.)")}</span>
                                 <b>{ensemble.meanEvents.toFixed(1)}</b>
                               </div>
                               <div className="ensemble-stat">
-                                <span>Время (ср.)</span>
+                                <span>{t("Время (ср.)")}</span>
                                 <b>{ensemble.meanTotalTime.toFixed(2)}</b>
                               </div>
                               <div className="ensemble-stat">
-                                <span>Горизонт</span>
+                                <span>{t("Горизонт")}</span>
                                 <b>{ensemble.horizon.toFixed(2)}</b>
                               </div>
                             </div>
                             <div className="section-kicker sim-events-kicker">
-                              Финал: среднее ± σ
+                              {t("Финал: среднее ± σ")}
                             </div>
                             <div className="ensemble-species-list">
                               {ensemble.summaries.map((s, idx) => {
@@ -2045,7 +2335,7 @@ function App() {
                                       safeEnsembleFocus === idx ? "active" : ""
                                     }`}
                                     onClick={() => setEnsembleFocus(idx)}
-                                    title="Показать полосу p10–p90 для этого вида"
+                                    title={t("Показать полосу p10–p90 для этого вида")}
                                   >
                                     <span className="ensemble-species-head">
                                       <span className="ensemble-species-name">
@@ -2082,23 +2372,26 @@ function App() {
                               })}
                             </div>
                             <div className="ensemble-hint">
-                              Клик по виду выбирает полосу p10–p90 на графике. Средние всех
-                              видов показаны линиями.
+                              {t(
+                                "Клик по виду выбирает полосу p10–p90 на графике. Средние всех видов показаны линиями.",
+                              )}
                             </div>
                           </>
                         ) : (
                           <div className="empty-note">
-                            Запусти симуляцию, чтобы построить ансамбль: средние траектории и
-                            разброс p10–p90 по {simRuns} прогонам.
+                            {t(
+                              "Запусти симуляцию, чтобы построить ансамбль: средние траектории и разброс p10–p90 по {runs} прогонам.",
+                              { runs: simRuns },
+                            )}
                           </div>
                         )
                       ) : (
                         <>
                           <div className="section-kicker">
-                            <FlaskConical size={12} /> Скорости
+                            <FlaskConical size={12} /> {t("Скорости")}
                           </div>
                           {rates.length === 0 ? (
-                            <div className="empty-note">Открой модель с реакциями.</div>
+                            <div className="empty-note">{t("Открой модель с реакциями.")}</div>
                           ) : (
                             <div className="rate-list">
                               {rates.map((r) => (
@@ -2118,7 +2411,7 @@ function App() {
                           {simulation && (
                             <>
                               <div className="section-kicker sim-events-kicker">
-                                <Play size={12} /> События
+                                <Play size={12} /> {t("События")}
                                 <span className="kicker-count">
                                   {simulation.trace.length - 1}
                                 </span>
@@ -2152,12 +2445,12 @@ function App() {
           orientation="vertical"
           onDrag={(delta) => adjustInspector(-delta)}
           onDoubleClick={() => setInspectorWidth(306)}
-          title="Ширина инспектора · двойной клик — сбросить"
+          title={t("Ширина инспектора · двойной клик — сбросить")}
         />
 
         <aside className="inspector">
           <div className="inspector-title">
-            <span>Inspector</span>
+            <span>{t("Inspector")}</span>
             <span className="inspector-net">{analysis?.network ?? "—"}</span>
           </div>
 
@@ -2165,14 +2458,14 @@ function App() {
             {diagnostics.length > 0 && (
               <section className="inspect-section diagnostics">
                 <div className="section-kicker">
-                  <AlertTriangle size={13} /> Diagnostics
+                  <AlertTriangle size={13} /> {t("Diagnostics")}
                 </div>
                 {diagnostics.map((d, i) => (
                   <button
                     className={`diag-row ${d.severity}`}
                     key={`${d.line}-${i}`}
                     onClick={() => goToLine(d.line)}
-                    title="Перейти к строке"
+                    title={t("Перейти к строке")}
                   >
                     <span className="diag-line">:{d.line}</span>
                     <span>{d.message}</span>
@@ -2183,7 +2476,8 @@ function App() {
 
             <section className="inspect-section">
               <div className="section-kicker">
-                <FlaskConical size={13} /> Species <span className="kicker-count">{speciesCount}</span>
+                <FlaskConical size={13} /> {t("Species")}{" "}
+                <span className="kicker-count">{speciesCount}</span>
               </div>
               <div className="chips">
                 {(analysis?.species ?? []).map((s) => (
@@ -2194,7 +2488,8 @@ function App() {
 
             <section className="inspect-section">
               <div className="section-kicker">
-                <Workflow size={13} /> Reactions <span className="kicker-count">{reactionCount}</span>
+                <Workflow size={13} /> {t("Reactions")}{" "}
+                <span className="kicker-count">{reactionCount}</span>
               </div>
               {(analysis?.reactions ?? []).map((rxn) => (
                 <div className="inspector-reaction" key={rxn.name}>
@@ -2210,14 +2505,15 @@ function App() {
 
             <section className="inspect-section">
               <div className="section-kicker">
-                <BookOpen size={13} /> Claims <span className="kicker-count">{claimCount}</span>
+                <BookOpen size={13} /> {t("Claims")}{" "}
+                <span className="kicker-count">{claimCount}</span>
               </div>
               {(analysis?.claims ?? []).map((claim) => (
                 <div className="claim-inspector-row" key={`${claim.kind}-${claim.name}`}>
                   <button
                     className="claim-inspector-main"
                     onClick={() => setPanel("proof")}
-                    title="Открыть Proof Inspector"
+                    title={t("Открыть Proof Inspector")}
                   >
                     <span className="kind-badge">{claim.kind}</span>
                     <span className="claim-name">{claim.name}</span>
@@ -2225,7 +2521,7 @@ function App() {
                   </button>
                   <button
                     className="help-mini"
-                    title={`Справка: check ${claim.kind}`}
+                    title={t("Справка: check {kind}", { kind: claim.kind })}
                     onClick={() => openHelp(claim.kind, "claim")}
                   >
                     <HelpCircle size={12} />
@@ -2243,23 +2539,24 @@ function App() {
             <div className="new-model-head">
               <div>
                 <div className="help-title">
-                  <FileCode2 size={17} /> Новая модель
+                  <FileCode2 size={17} /> {t("Новая модель")}
                 </div>
                 <div className="help-sub">
-                  Шаблон создаётся в <code>solutions/</code> и сразу открывается в редакторе
+                  {t("Шаблон создаётся в")} <code>solutions/</code>{" "}
+                  {t("и сразу открывается в редакторе")}
                 </div>
               </div>
               <button
                 className="btn icon-btn"
                 onClick={() => setNewModelOpen(false)}
-                title="Закрыть"
+                title={t("Закрыть")}
               >
                 <X size={15} />
               </button>
             </div>
             <div className="new-model-body">
               <label className="new-model-field">
-                <span>Имя модели</span>
+                <span>{t("Имя модели")}</span>
                 <input
                   autoFocus
                   value={newModelName}
@@ -2267,12 +2564,14 @@ function App() {
                   onKeyDown={(e) => {
                     if (e.key === "Enter") void createNewModel();
                   }}
-                  placeholder="например MySwitch"
+                  placeholder={t("например MySwitch")}
                 />
-                <small>Латиница/цифры/_, не начинается с цифры. Задаёт имя Lean-модуля.</small>
+                <small>
+                  {t("Латиница/цифры/_, не начинается с цифры. Задаёт имя Lean-модуля.")}
+                </small>
               </label>
               <div className="new-model-field">
-                <span>Шаблон</span>
+                <span>{t("Шаблон")}</span>
                 <div className="template-grid">
                   {NEW_MODEL_TEMPLATES.map((tpl) => (
                     <button
@@ -2280,8 +2579,8 @@ function App() {
                       className={`template-card ${newModelTemplate === tpl.id ? "active" : ""}`}
                       onClick={() => setNewModelTemplate(tpl.id)}
                     >
-                      <b>{tpl.label}</b>
-                      <small>{tpl.description}</small>
+                      <b>{t(tpl.label)}</b>
+                      <small>{t(tpl.description)}</small>
                     </button>
                   ))}
                 </div>
@@ -2293,7 +2592,7 @@ function App() {
               )}
               <div className="new-model-actions">
                 <button className="btn" onClick={() => setNewModelOpen(false)}>
-                  Отмена
+                  {t("Отмена")}
                 </button>
                 <button
                   className="btn primary"
@@ -2301,7 +2600,7 @@ function App() {
                   disabled={newModelBusy || !newModelName.trim()}
                 >
                   {newModelBusy ? <Loader2 size={14} className="spin" /> : <Plus size={14} />}
-                  Создать и открыть
+                  {t("Создать и открыть")}
                 </button>
               </div>
             </div>
@@ -2315,16 +2614,16 @@ function App() {
             <div className="help-head">
               <div>
                 <div className="help-title">
-                  <RefreshCw size={17} /> Центр обновлений
+                  <RefreshCw size={17} /> {t("Центр обновлений")}
                 </div>
                 <div className="help-sub">
-                  GitHub Releases · установлена версия {appVersion}
+                  {t("GitHub Releases · установлена версия {version}", { version: appVersion })}
                 </div>
               </div>
               <button
                 className="btn icon-btn"
                 onClick={() => setUpdateOpen(false)}
-                title="Закрыть"
+                title={t("Закрыть")}
               >
                 <X size={15} />
               </button>
@@ -2334,12 +2633,12 @@ function App() {
               <div className="update-status-card">
                 <div className="update-version-row">
                   <div>
-                    <div className="update-label">Установлено</div>
+                    <div className="update-label">{t("Установлено")}</div>
                     <div className="update-version">v{appVersion}</div>
                   </div>
                   <div className="update-arrow">→</div>
                   <div>
-                    <div className="update-label">Последний релиз</div>
+                    <div className="update-label">{t("Последний релиз")}</div>
                     <div className="update-version">
                       {updateInfo ? `v${updateInfo.latestVersion}` : "—"}
                     </div>
@@ -2347,15 +2646,15 @@ function App() {
                   <div className="update-spacer" />
                   {updateBusy ? (
                     <span className="update-badge checking">
-                      <Loader2 size={12} className="spin" /> Проверка…
+                      <Loader2 size={12} className="spin" /> {t("Проверка…")}
                     </span>
                   ) : updateInfo?.updateAvailable ? (
                     <span className="update-badge available">
-                      <Download size={12} /> Доступно обновление
+                      <Download size={12} /> {t("Доступно обновление")}
                     </span>
                   ) : updateInfo ? (
                     <span className="update-badge latest">
-                      <CheckCircle2 size={12} /> Последняя версия
+                      <CheckCircle2 size={12} /> {t("Последняя версия")}
                     </span>
                   ) : null}
                 </div>
@@ -2370,8 +2669,10 @@ function App() {
                 <div className="update-installing">
                   <Loader2 size={20} className="spin" />
                   <div>
-                    <b>Установка обновления…</b>
-                    <p>{installMessage || "Приложение закроется и перезапустится автоматически."}</p>
+                    <b>{t("Установка обновления…")}</b>
+                    <p>
+                      {installMessage || t("Приложение закроется и перезапустится автоматически.")}
+                    </p>
                   </div>
                 </div>
               )}
@@ -2391,8 +2692,8 @@ function App() {
                       <Rocket size={16} />
                     )}
                     {downloadingUrl === updateInfo.recommendedAsset.url
-                      ? "Скачиваем и устанавливаем…"
-                      : "Обновить сейчас — скачать, установить и перезапустить"}
+                      ? t("Скачиваем и устанавливаем…")
+                      : t("Обновить сейчас — скачать, установить и перезапустить")}
                   </button>
                 )}
 
@@ -2403,18 +2704,18 @@ function App() {
                   disabled={updateBusy || installingNow}
                 >
                   {updateBusy ? <Loader2 size={14} className="spin" /> : <RefreshCw size={14} />}
-                  Проверить обновления
+                  {t("Проверить обновления")}
                 </button>
                 {updateInfo && (
                   <button
                     className="btn"
                     onClick={() => {
                       void openUrl(updateInfo.releaseUrl).catch((e) =>
-                        notify(`Не удалось открыть ссылку: ${String(e)}`),
+                        notify(t("Не удалось открыть ссылку: {error}", { error: String(e) })),
                       );
                     }}
                   >
-                    <ExternalLink size={14} /> Открыть релиз на GitHub
+                    <ExternalLink size={14} /> {t("Открыть релиз на GitHub")}
                   </button>
                 )}
               </div>
@@ -2425,16 +2726,18 @@ function App() {
                     <div className="section-kicker">
                       <Sparkles size={13} /> {updateInfo.releaseName || "Release notes"}
                     </div>
-                    <pre className="update-notes">{updateInfo.body || "Описание релиза отсутствует."}</pre>
+                    <pre className="update-notes">
+                      {updateInfo.body || t("Описание релиза отсутствует.")}
+                    </pre>
                   </div>
 
                   <div className="update-section">
                     <div className="section-kicker">
-                      <Download size={13} /> Артефакты релиза
+                      <Download size={13} /> {t("Артефакты релиза")}
                       <span className="kicker-count">{updateInfo.assets.length}</span>
                     </div>
                     {updateInfo.assets.length === 0 ? (
-                      <div className="empty-note">В релизе нет загруженных файлов.</div>
+                      <div className="empty-note">{t("В релизе нет загруженных файлов.")}</div>
                     ) : (
                       <div className="asset-list">
                         {updateInfo.assets.map((asset) => {
@@ -2447,7 +2750,9 @@ function App() {
                               <div className="asset-info">
                                 <div className="asset-name">
                                   {asset.name}
-                                  {recommended && <span className="asset-badge">рекомендуется</span>}
+                                  {recommended && (
+                                    <span className="asset-badge">{t("рекомендуется")}</span>
+                                  )}
                                 </div>
                                 <div className="asset-meta">
                                   {asset.kind.toUpperCase()} · {formatBytes(asset.size)}
@@ -2463,7 +2768,7 @@ function App() {
                                 ) : (
                                   <Download size={14} />
                                 )}
-                                Скачать вручную
+                                {t("Скачать вручную")}
                               </button>
                             </div>
                           );
@@ -2477,12 +2782,12 @@ function App() {
               {downloaded && (
                 <div className="downloaded-card">
                   <div className="downloaded-title">
-                    <CheckCircle2 size={15} /> Обновление скачано
+                    <CheckCircle2 size={15} /> {t("Обновление скачано")}
                   </div>
                   <code>{downloaded.path}</code>
                   <div className="downloaded-meta">{formatBytes(downloaded.bytes)}</div>
                   <button className="btn primary" onClick={() => void launchInstaller()}>
-                    <Play size={14} /> Запустить установщик
+                    <Play size={14} /> {t("Запустить установщик")}
                   </button>
                   {installMessage && <div className="install-message">{installMessage}</div>}
                 </div>
@@ -2490,8 +2795,8 @@ function App() {
             </div>
 
             <div className="help-foot">
-              <span>Проверка выполняется автоматически при запуске Studio</span>
-              <span>Файл скачивается в папку Downloads</span>
+              <span>{t("Проверка выполняется автоматически при запуске Studio")}</span>
+              <span>{t("Файл скачивается в папку Downloads")}</span>
             </div>
           </aside>
         </div>
@@ -2503,16 +2808,16 @@ function App() {
             <div className="help-head">
               <div>
                 <div className="help-title">
-                  <HelpCircle size={17} /> Rea Reference &amp; Help
+                  <HelpCircle size={17} /> {t("Rea Reference & Help")}
                 </div>
                 <div className="help-sub">
-                  справка по языку, формулам, всем check-видам и рабочим приёмам
+                  {t("справка по языку, формулам, всем check-видам и рабочим приёмам")}
                 </div>
               </div>
               <button
                 className="btn icon-btn"
                 onClick={() => setHelpOpen(false)}
-                title="Закрыть (Esc)"
+                title={t("Закрыть (Esc)")}
               >
                 <X size={15} />
               </button>
@@ -2524,13 +2829,13 @@ function App() {
                 autoFocus
                 value={helpQuery}
                 onChange={(e) => setHelpQuery(e.target.value)}
-                placeholder="Поиск: invariant, until, fairness, guard, Unicode, check-cert…"
+                placeholder={t("Поиск: invariant, until, fairness, guard, Unicode, check-cert…")}
               />
               {helpQuery && (
                 <button
                   className="help-clear"
                   onClick={() => setHelpQuery("")}
-                  title="Очистить"
+                  title={t("Очистить")}
                 >
                   <X size={12} />
                 </button>
@@ -2544,7 +2849,7 @@ function App() {
                   className={`help-cat-chip ${helpCategory === cat ? "active" : ""}`}
                   onClick={() => setHelpCategory(cat)}
                 >
-                  {cat === "all" ? "Все" : CATEGORY_LABELS[cat]}
+                  {cat === "all" ? t("Все") : helpCategoryLabels[cat]}
                 </button>
               ))}
             </div>
@@ -2553,23 +2858,25 @@ function App() {
               {filteredHelp.length === 0 && (
                 <div className="help-empty">
                   <Search size={18} />
-                  <p>Ничего не найдено. Попробуйте другое слово или выберите «Все».</p>
+                  <p>
+                    {t("Ничего не найдено. Попробуйте другое слово или выберите «Все».")}
+                  </p>
                 </div>
               )}
               {filteredHelp.map((entry) => (
                 <article className="help-entry" key={entry.id}>
                   <div className="help-entry-head">
                     <span className={`help-cat-tag cat-${entry.category}`}>
-                      {CATEGORY_LABELS[entry.category]}
+                      {helpCategoryLabels[entry.category]}
                     </span>
                     <h3>{entry.title}</h3>
                     {(entry.insertText || entry.example) && (
                       <button
                         className="btn tiny"
                         onClick={() => insertTemplate(entry)}
-                        title="Добавить шаблон в конец текущего файла"
+                        title={t("Добавить шаблон в конец текущего файла")}
                       >
-                        Вставить
+                        {t("Вставить")}
                       </button>
                     )}
                   </div>
@@ -2581,9 +2888,9 @@ function App() {
             </div>
 
             <div className="help-foot">
-              <span><kbd>F1</kbd> / <kbd>?</kbd> — открыть справку</span>
-              <span><kbd>Esc</kbd> — закрыть</span>
-              <span><kbd>Ctrl/Cmd+S</kbd> — сохранить</span>
+              <span><kbd>F1</kbd> / <kbd>?</kbd> {t("— открыть справку")}</span>
+              <span><kbd>Esc</kbd> {t("— закрыть")}</span>
+              <span><kbd>Ctrl/Cmd+S</kbd> {t("— сохранить")}</span>
             </div>
           </aside>
         </div>

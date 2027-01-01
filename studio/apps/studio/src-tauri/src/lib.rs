@@ -32,6 +32,60 @@ fn root() -> PathBuf {
     rea_lean_bridge::default_workspace_root()
 }
 
+fn downloads_dir() -> PathBuf {
+    if let Ok(profile) = std::env::var("USERPROFILE") {
+        return PathBuf::from(profile).join("Downloads");
+    }
+    if let Ok(home) = std::env::var("HOME") {
+        return PathBuf::from(home).join("Downloads");
+    }
+    std::env::temp_dir().join("ReaStudio-exports")
+}
+
+fn sanitize_export_name(file_name: &str) -> String {
+    let base = file_name
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or("")
+        .trim();
+    let cleaned: String = base
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    if cleaned.is_empty() || cleaned == "." || cleaned == ".." {
+        "rea-artifact.txt".to_string()
+    } else {
+        cleaned
+    }
+}
+
+fn unique_export_path(dir: &Path, name: &str) -> PathBuf {
+    let first = dir.join(name);
+    if !first.exists() {
+        return first;
+    }
+    let path = Path::new(name);
+    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("artifact");
+    let ext = path.extension().and_then(|s| s.to_str()).unwrap_or("");
+    for i in 2..1000 {
+        let next = if ext.is_empty() {
+            dir.join(format!("{stem} ({i})"))
+        } else {
+            dir.join(format!("{stem} ({i}).{ext}"))
+        };
+        if !next.exists() {
+            return next;
+        }
+    }
+    dir.join(format!("{stem}-new.{ext}"))
+}
+
 fn collect_models(dir: &Path, group: &str, root: &Path, out: &mut Vec<ModelFile>) {
     let Ok(entries) = fs::read_dir(dir) else {
         return;
@@ -113,6 +167,40 @@ fn certify_model(path: String, cap: Option<u32>) -> CheckCertResult {
 #[tauri::command]
 fn workspace_root() -> String {
     root().to_string_lossy().replace('\\', "/")
+}
+
+#[tauri::command]
+async fn check_certificate_json(
+    certificate_json: String,
+    cap: Option<u32>,
+    strict: Option<bool>,
+) -> Result<CheckCertResult, String> {
+    let workspace = root();
+    let cap = cap.unwrap_or(20_000);
+    let strict = strict.unwrap_or(false);
+    tauri::async_runtime::spawn_blocking(move || {
+        rea_lean_bridge::check_certificate_json(&workspace, &certificate_json, Some(cap), strict)
+    })
+    .await
+    .map_err(|e| format!("certificate check task failed: {e}"))
+}
+
+/// Save a generated proof artifact (certificate JSON, Lean snippet, …) to
+/// Downloads/ReaStudio-exports (or an explicit `destDir`) with a safe name.
+#[tauri::command]
+fn export_artifact(
+    file_name: String,
+    content: String,
+    dest_dir: Option<String>,
+) -> Result<String, String> {
+    let dir = match dest_dir {
+        Some(d) if !d.trim().is_empty() => PathBuf::from(d),
+        _ => downloads_dir().join("ReaStudio-exports"),
+    };
+    fs::create_dir_all(&dir).map_err(|e| format!("не удалось создать {}: {e}", dir.display()))?;
+    let dest = unique_export_path(&dir, &sanitize_export_name(&file_name));
+    fs::write(&dest, content).map_err(|e| format!("не удалось записать {}: {e}", dest.display()))?;
+    Ok(dest.to_string_lossy().to_string())
 }
 
 #[tauri::command]
@@ -453,6 +541,53 @@ mod tests {
     }
 
     #[test]
+    fn certificate_checker_accepts_exported_and_rejects_broken_json() {
+        let issued = certify_model("examples/switch.rea".into(), None);
+        let json = issued
+            .certificate_json
+            .expect("certify_model returns certificate JSON");
+        let checked = tauri::async_runtime::block_on(check_certificate_json(
+            json,
+            Some(20_000),
+            Some(false),
+        ))
+        .expect("check_certificate_json should run");
+        assert!(checked.ok, "check-cert output: {}", checked.output);
+        assert!(!checked.output.is_empty());
+
+        let broken = tauri::async_runtime::block_on(check_certificate_json(
+            "{not json".into(),
+            None,
+            None,
+        ))
+        .expect("broken JSON should still return a report");
+        assert!(!broken.ok);
+        assert!(!broken.output.is_empty());
+    }
+
+    #[test]
+    fn export_artifact_sanitizes_and_deduplicates_names() {
+        let dir = std::env::temp_dir().join(format!(
+            "rea-studio-export-test-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        let dest = Some(dir.to_string_lossy().to_string());
+        let first = export_artifact(
+            "../../evil name.json".into(),
+            "{\"a\":1}".into(),
+            dest.clone(),
+        )
+        .unwrap();
+        let second = export_artifact("evil_name.json".into(), "second".into(), dest).unwrap();
+        assert!(first.ends_with("evil_name.json"), "first={first}");
+        assert!(second.ends_with("evil_name (2).json"), "second={second}");
+        assert_eq!(fs::read_to_string(&first).unwrap(), "{\"a\":1}");
+        assert!(Path::new(&first).starts_with(&dir));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn structured_ode_trace_works() {
         let source = read_model("examples/switch.rea".into()).unwrap();
         let ode = tauri::async_runtime::block_on(simulate_ode(source, Some(2.0), Some(40)))
@@ -477,6 +612,8 @@ pub fn run() {
             save_model,
             verify_model,
             certify_model,
+            check_certificate_json,
+            export_artifact,
             app_version,
             axiom_audit,
             check_updates,

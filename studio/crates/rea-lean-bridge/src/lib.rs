@@ -280,6 +280,65 @@ pub fn certify_and_check(root: &Path, path: &Path, cap: Option<u32>) -> CheckCer
     }
 }
 
+/// Independently verify an arbitrary `rea-cert/1` JSON document with the
+/// separate `rea_lang.check-cert` implementation.  The document never touches
+/// the Lean build; `strict` rejects symbolic kernel-only claims.
+pub fn check_certificate_json(
+    root: &Path,
+    certificate_json: &str,
+    cap: Option<u32>,
+    strict: bool,
+) -> CheckCertResult {
+    let started = Instant::now();
+    let tmp = std::env::temp_dir().join(format!(
+        "rea-studio-check-{}-{}.json",
+        std::process::id(),
+        started.elapsed().as_nanos()
+    ));
+    if let Err(err) = std::fs::write(&tmp, certificate_json) {
+        return CheckCertResult {
+            ok: false,
+            exit_code: None,
+            output: format!("не удалось сохранить временный сертификат: {err}"),
+            elapsed_ms: started.elapsed().as_millis(),
+            certificate_json: None,
+        };
+    }
+    let mut cmd = Command::new(python_command());
+    cmd.current_dir(root)
+        .args(["-m", "rea_lang", "check-cert"])
+        .arg(&tmp)
+        .env("PYTHONUTF8", "1");
+    if let Some(cap) = cap {
+        cmd.arg("--cap").arg(cap.to_string());
+    }
+    if strict {
+        cmd.arg("--strict");
+    }
+    let output = cmd.output();
+    let _ = std::fs::remove_file(&tmp);
+    match output {
+        Ok(out) => CheckCertResult {
+            ok: out.status.success(),
+            exit_code: out.status.code(),
+            output: format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            ),
+            elapsed_ms: started.elapsed().as_millis(),
+            certificate_json: Some(certificate_json.to_string()),
+        },
+        Err(err) => CheckCertResult {
+            ok: false,
+            exit_code: None,
+            output: format!("не удалось запустить check-cert: {err}"),
+            elapsed_ms: started.elapsed().as_millis(),
+            certificate_json: Some(certificate_json.to_string()),
+        },
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

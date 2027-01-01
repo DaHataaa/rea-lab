@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import cytoscape from "cytoscape";
 import { Maximize2, Minus, Plus } from "lucide-react";
 import type { ParseResult } from "@rea/protocol";
+import { useI18n } from "./i18n";
 
 interface ModelGraphProps {
   analysis: ParseResult | null;
@@ -84,6 +85,7 @@ const graphStyle: cytoscape.StylesheetJson = [
 export function ModelGraph({ analysis }: ModelGraphProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const cyRef = useRef<cytoscape.Core | null>(null);
+  const { t } = useI18n();
 
   useEffect(() => {
     const container = containerRef.current;
@@ -136,7 +138,9 @@ export function ModelGraph({ analysis }: ModelGraphProps) {
         nodeRepulsion: () => 5000,
         gravity: 60,
       },
-      wheelSensitivity: 0.2,
+      wheelSensitivity: 0.32,
+      minZoom: 0.08,
+      maxZoom: 4,
     });
     cyRef.current = cy;
     // Small graphs would otherwise be zoomed to 300%+ when the panel is
@@ -149,6 +153,9 @@ export function ModelGraph({ analysis }: ModelGraphProps) {
       }
     };
     fitCapped();
+    cy.on("dbltap", (evt) => {
+      if (evt.target === cy) fitCapped();
+    });
     // Cytoscape uses a fixed pixel canvas; without resize()+fit it stays
     // clipped or mis-centred after dragging the editor split or maximising.
     const observer = new ResizeObserver(() => {
@@ -188,24 +195,31 @@ export function ModelGraph({ analysis }: ModelGraphProps) {
       <div ref={containerRef} className="graph-canvas" />
       {empty && (
         <div className="graph-empty">
-          Open a Rea model to build the species–reaction hypergraph
+          {t("Откройте Rea-модель, чтобы построить граф species–reaction")}
         </div>
       )}
       {!empty && (
-        <div className="graph-controls" role="group" aria-label="Масштаб графа модели">
+        <div
+          className="graph-controls"
+          role="group"
+          aria-label={t("Масштаб графа модели")}
+          title={t(
+            "Колесо мыши — масштаб, перетаскивание — панорама, двойной клик по фону — вписать",
+          )}
+        >
           <button
             type="button"
             className="graph-ctl"
-            onClick={() => zoomBy(1.25)}
-            title="Приблизить"
+            onClick={() => zoomBy(1.2)}
+            title={t("Приблизить")}
           >
             <Plus size={13} />
           </button>
           <button
             type="button"
             className="graph-ctl"
-            onClick={() => zoomBy(0.8)}
-            title="Отдалить"
+            onClick={() => zoomBy(1 / 1.2)}
+            title={t("Отдалить")}
           >
             <Minus size={13} />
           </button>
@@ -213,7 +227,7 @@ export function ModelGraph({ analysis }: ModelGraphProps) {
             type="button"
             className="graph-ctl"
             onClick={fitGraph}
-            title="Вписать граф в панель"
+            title={t("Вписать граф в панель")}
           >
             <Maximize2 size={12} />
           </button>

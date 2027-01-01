@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import type { EChartsCoreOption } from "echarts/core";
 import type { OdeResult, SimulationResult } from "@rea/protocol";
 import echarts, { CHART_PALETTE } from "./echarts";
+import { useI18n } from "./i18n";
 
 interface PhasePortraitProps {
   simulation: SimulationResult;
@@ -20,11 +21,14 @@ export function PhasePortrait({
   yIndex,
 }: PhasePortraitProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const { lang } = useI18n();
 
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
     const chart = echarts.init(container, undefined, { renderer: "canvas" });
+    const initialName = lang === "en" ? "initial" : "начало";
+    const finalName = lang === "en" ? "final" : "финал";
     const n = simulation.species.length;
     const xi = Math.min(Math.max(0, xIndex), n - 1);
     const yi = Math.min(Math.max(0, yIndex), n - 1);
@@ -66,7 +70,7 @@ export function PhasePortrait({
     }
     series.push(
       {
-        name: "initial",
+        name: initialName,
         type: "scatter",
         data: [[initial[xi] ?? 0, initial[yi] ?? 0]],
         symbolSize: 11,
@@ -74,7 +78,7 @@ export function PhasePortrait({
         z: 6,
       },
       {
-        name: "final",
+        name: finalName,
         type: "scatter",
         data: [[final[xi] ?? 0, final[yi] ?? 0]],
         symbolSize: 11,
@@ -142,7 +146,7 @@ export function PhasePortrait({
       window.removeEventListener("resize", resize);
       chart.dispose();
     };
-  }, [simulation, ode, showOde, xIndex, yIndex]);
+  }, [simulation, ode, showOde, xIndex, yIndex, lang]);
 
   return <div ref={containerRef} className="sim-chart" />;
 }

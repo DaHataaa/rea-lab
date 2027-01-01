@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import type { EChartsCoreOption } from "echarts/core";
 import type { EnsemblePoint, EnsembleResult } from "@rea/protocol";
 import echarts, { CHART_PALETTE, speciesColor } from "./echarts";
+import { useI18n } from "./i18n";
 
 interface EnsembleChartProps {
   ensemble: EnsembleResult;
@@ -19,12 +20,16 @@ function nearestPoint(ensemble: EnsembleResult, time: number): EnsemblePoint {
 /** Ensemble mean trajectories with a p10–p90 band for the focused species. */
 export function EnsembleChart({ ensemble, focus }: EnsembleChartProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const { lang } = useI18n();
   const focusIndex = Math.min(Math.max(0, focus), Math.max(0, ensemble.species.length - 1));
 
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
     const chart = echarts.init(container, undefined, { renderer: "canvas" });
+    const timeName = lang === "en" ? "time" : "время";
+    const meanName = lang === "en" ? "molecules (mean)" : "молекулы (среднее)";
+    const runsWord = lang === "en" ? "runs" : "прогонов";
     const focusColor = speciesColor(focusIndex);
     const series: Array<Record<string, unknown>> = [];
 
@@ -102,7 +107,7 @@ export function EnsembleChart({ ensemble, focus }: EnsembleChartProps) {
               return `<div style="display:flex;align-items:center;justify-content:space-between;gap:14px;line-height:1.55"><span style="color:${speciesColor(idx)}">● ${name}</span><span><b>${mean}</b> <span style="color:#7c91a8">[${lo} – ${hi}]</span></span></div>`;
             })
             .join("");
-          return `<div style="min-width:190px;font-size:11px;color:#dbeafe"><div style="color:#9fb5cc;margin-bottom:4px">t = ${point.time.toFixed(3)} · ${ensemble.runs} прогонов</div>${rows}</div>`;
+          return `<div style="min-width:190px;font-size:11px;color:#dbeafe"><div style="color:#9fb5cc;margin-bottom:4px">t = ${point.time.toFixed(3)} · ${ensemble.runs} ${runsWord}</div>${rows}</div>`;
         },
       },
       legend: {
@@ -118,7 +123,7 @@ export function EnsembleChart({ ensemble, focus }: EnsembleChartProps) {
       grid: { left: 48, right: 18, top: 36, bottom: 30 },
       xAxis: {
         type: "value",
-        name: "time",
+        name: timeName,
         min: 0,
         nameTextStyle: { color: "#647a91", fontSize: 9 },
         axisLine: { lineStyle: { color: "#2a3d52" } },
@@ -127,7 +132,7 @@ export function EnsembleChart({ ensemble, focus }: EnsembleChartProps) {
       },
       yAxis: {
         type: "value",
-        name: "molecules (mean)",
+        name: meanName,
         min: 0,
         nameTextStyle: { color: "#647a91", fontSize: 9 },
         axisLine: { lineStyle: { color: "#2a3d52" } },
@@ -147,7 +152,7 @@ export function EnsembleChart({ ensemble, focus }: EnsembleChartProps) {
       window.removeEventListener("resize", resize);
       chart.dispose();
     };
-  }, [ensemble, focusIndex]);
+  }, [ensemble, focusIndex, lang]);
 
   return <div ref={containerRef} className="sim-chart" />;
 }

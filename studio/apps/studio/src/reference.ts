@@ -6,6 +6,9 @@
  * explanation and, where useful, a ready-to-insert template.
  */
 
+import type { Lang } from "./i18n";
+import { REFERENCE_EN } from "./referenceEn";
+
 export type ReferenceCategory =
   | "language"
   | "formula"
@@ -486,9 +489,46 @@ export const REFERENCE_ENTRIES: ReferenceEntry[] = [
   ...TRUST_ENTRIES,
 ];
 
-export function searchReference(query: string, category: ReferenceCategory | "all"): ReferenceEntry[] {
+const CATEGORY_LABELS_EN: Record<ReferenceCategory, string> = {
+  language: "Language",
+  formula: "Formulas",
+  claim: "Checks",
+  workflow: "Workflow",
+  shortcut: "Shortcuts",
+  trust: "Trust / TCB",
+};
+
+export function categoryLabels(lang: Lang): Record<ReferenceCategory, string> {
+  return lang === "en" ? CATEGORY_LABELS_EN : CATEGORY_LABELS;
+}
+
+export function localizeReferenceEntry(entry: ReferenceEntry, lang: Lang): ReferenceEntry {
+  if (lang === "ru") return entry;
+  const override = REFERENCE_EN[entry.id];
+  return override ? { ...entry, ...override } : entry;
+}
+
+export function getReferenceEntries(lang: Lang): ReferenceEntry[] {
+  return REFERENCE_ENTRIES.map((entry) => localizeReferenceEntry(entry, lang));
+}
+
+export function getClaimReference(lang: Lang): Record<string, ReferenceEntry> {
+  if (lang === "ru") return CLAIM_REFERENCE;
+  return Object.fromEntries(
+    REFERENCE_ENTRIES.filter((entry) => entry.category === "claim").map((entry) => {
+      const localized = localizeReferenceEntry(entry, lang);
+      return [localized.id.replace(/^claim-/, ""), localized];
+    }),
+  );
+}
+
+export function searchReference(
+  query: string,
+  category: ReferenceCategory | "all",
+  lang: Lang = "ru",
+): ReferenceEntry[] {
   const q = query.trim().toLowerCase();
-  return REFERENCE_ENTRIES.filter((entry) => {
+  return getReferenceEntries(lang).filter((entry) => {
     if (category !== "all" && entry.category !== category) return false;
     if (!q) return true;
     const haystack = [

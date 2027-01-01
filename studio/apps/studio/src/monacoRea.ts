@@ -1,7 +1,8 @@
 import type { Monaco } from "@monaco-editor/react";
 import type { languages } from "monaco-editor";
 import type { ParseResult } from "@rea/protocol";
-import { CLAIM_REFERENCE, CLAIM_SNIPPETS, REFERENCE_ENTRIES } from "./reference";
+import { CLAIM_SNIPPETS, getClaimReference, getReferenceEntries } from "./reference";
+import type { Lang } from "./i18n";
 
 export const REA_LANGUAGE_ID = "rea";
 const intelligenceRegistered = new WeakSet<Monaco>();
@@ -148,6 +149,7 @@ export function registerReaLanguage(monaco: Monaco): void {
 export function registerReaIntelligence(
   monaco: Monaco,
   getAnalysis: () => ParseResult | null,
+  getLang: () => Lang = () => "ru",
 ): void {
   if (intelligenceRegistered.has(monaco)) return;
   intelligenceRegistered.add(monaco);
@@ -188,13 +190,15 @@ export function registerReaIntelligence(
           range,
         });
       }
+      const lang = getLang();
+      const claimReference = getClaimReference(lang);
       for (const snippet of CLAIM_SNIPPETS) {
         suggestions.push({
           label: `check ${snippet.kind}`,
           kind: monaco.languages.CompletionItemKind.Snippet,
           insertText: snippet.example,
-          detail: "шаблон утверждения",
-          documentation: CLAIM_REFERENCE[snippet.kind]?.summary,
+          detail: lang === "en" ? "claim template" : "шаблон утверждения",
+          documentation: claimReference[snippet.kind]?.summary,
           range,
         });
       }
@@ -234,7 +238,8 @@ export function registerReaIntelligence(
         position.lineNumber,
         word.endColumn,
       );
-      const claim = CLAIM_REFERENCE[word.word];
+      const lang = getLang();
+      const claim = getClaimReference(lang)[word.word];
       if (claim) {
         const parts = [
           `**${claim.title}**`,
@@ -258,9 +263,9 @@ export function registerReaIntelligence(
             range,
             contents: [
               {
-                value: `**species \`${word.word}\`**\n\nРеакции: ${
-                  uses.length ? uses.join(", ") : "—"
-                }`,
+                value: `**species \`${word.word}\`**\n\n${
+                  lang === "en" ? "Reactions" : "Реакции"
+                }: ${uses.length ? uses.join(", ") : "—"}`,
               },
             ],
           };
@@ -276,12 +281,16 @@ export function registerReaIntelligence(
             rxn.raw,
             "```",
           ];
-          if (rxn.conditions) parts.push("", `Условия: \`${rxn.conditions}\``);
-          if (rxn.rate) parts.push("", `Скорость: \`${rxn.rate}\``);
+          if (rxn.conditions) {
+            parts.push("", `${lang === "en" ? "Conditions" : "Условия"}: \`${rxn.conditions}\``);
+          }
+          if (rxn.rate) {
+            parts.push("", `${lang === "en" ? "Rate" : "Скорость"}: \`${rxn.rate}\``);
+          }
           return { range, contents: [{ value: parts.join("\n") }] };
         }
       }
-      const entry = REFERENCE_ENTRIES.find((e) => e.keywords?.includes(word.word));
+      const entry = getReferenceEntries(lang).find((e) => e.keywords?.includes(word.word));
       if (entry) {
         return {
           range,

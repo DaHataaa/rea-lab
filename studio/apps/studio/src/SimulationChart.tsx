@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import type { EChartsCoreOption } from "echarts/core";
 import type { OdeResult, SimulationResult } from "@rea/protocol";
 import echarts, { CHART_PALETTE, speciesColor } from "./echarts";
+import { useI18n } from "./i18n";
 
 interface SimulationChartProps {
   simulation: SimulationResult;
@@ -16,11 +17,14 @@ export function SimulationChart({
   showOde,
 }: SimulationChartProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const { lang } = useI18n();
 
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
     const chart = echarts.init(container, undefined, { renderer: "canvas" });
+    const timeName = lang === "en" ? "time" : "время";
+    const moleculesName = lang === "en" ? "molecules" : "молекулы";
     const compact = simulation.trace.length <= 60;
     const series: Array<Record<string, unknown>> = simulation.species.map((name, idx) => ({
       name,
@@ -85,7 +89,7 @@ export function SimulationChart({
       grid: { left: 48, right: 18, top: 36, bottom: 30 },
       xAxis: {
         type: "value",
-        name: "time",
+        name: timeName,
         nameTextStyle: { color: "#647a91", fontSize: 9 },
         axisLine: { lineStyle: { color: "#2a3d52" } },
         axisLabel: { color: "#7c91a8", fontSize: 9 },
@@ -93,7 +97,7 @@ export function SimulationChart({
       },
       yAxis: {
         type: "value",
-        name: "molecules",
+        name: moleculesName,
         minInterval: 1,
         nameTextStyle: { color: "#647a91", fontSize: 9 },
         axisLine: { lineStyle: { color: "#2a3d52" } },
@@ -113,7 +117,7 @@ export function SimulationChart({
       window.removeEventListener("resize", resize);
       chart.dispose();
     };
-  }, [simulation, ode, showOde]);
+  }, [simulation, ode, showOde, lang]);
 
   return <div ref={containerRef} className="sim-chart" />;
 }

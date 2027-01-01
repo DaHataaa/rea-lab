@@ -16,6 +16,11 @@ Cytoscape, с реальным разбором `.rea`, графом модел�
   размеры сохраняются в `localStorage`, двойной клик сбрасывает, кнопка maximize
   разворачивает панель визуализации (редактор занимает 25%).
 - **Breadcrumbs** в верхней панели (`group / file`) и адаптивный topbar.
+- **Двуязычный интерфейс RU / EN**: кнопка `RU`/`EN` в topbar (выбор сохраняется
+  в `localStorage`); переведены все панели, тосты, подсказки, модалки, графики,
+  справочник (49 статей с английскими override’ами), Monaco hover/completion и
+  контекстная справка. Словарь — `src/i18n.tsx`, английская справка —
+  `src/referenceEn.ts`.
 - **Monaco Editor** с подсветкой языка Rea, комментариями `#`/`//`/`/* */`,
   Unicode-алиасами (`→ ≤ ≥ ∧ ∨ ¬`) и сохранением по `Ctrl/Cmd+S` (работает и вне
   редактора).
@@ -33,13 +38,18 @@ Cytoscape, с реальным разбором `.rea`, графом модел�
   файла). Контекстная справка `?` открывается у каждого утверждения.
 - **Monaco Intelligence**: автодополнение keywords/check-шаблонов/видов/реакций,
   hover-карточки по claim-видам и символам модели, inline-маркеры диагностики.
-- **Proof Inspector 2.0**: кнопка **Verify** запускает Lean и возвращает
+- **Proof Inspector 2.1**: кнопка **Verify** запускает Lean и возвращает
   структурированный отчёт (целевые модули, статусы модулей, время); кнопка
   **Certify** экспортирует `rea-cert/1`, прогоняет независимый `check-cert` и
   разбирает JSON. У каждого утверждения есть статус (verified / failed / stale /
-  pending) и контекстный `?`; вкладки **Результат / Сертификаты / TCB**:
-  - **Сертификаты** — список сертификатов, theorem, description, payload JSON и
-    сгенерированный Lean-код;
+  pending) и контекстный `?`; вкладки **Результат / Сертификаты / Проверка JSON /
+  TCB**:
+  - **Сертификаты** — список сертификатов, theorem, description, payload JSON,
+    сгенерированный Lean-код и кнопки **Экспорт JSON / Экспорт Lean**
+    (`Downloads/ReaStudio-exports`);
+  - **Проверка JSON** — вставьте произвольный `rea-cert/1`, включите строгий режим
+    (запрет `kernel-only`) и проверьте независимым `check-cert`; результат
+    автоматически прокручивается в видимую область;
   - **TCB / Доверие** — версия Lean, результаты Verify/check-cert, кнопка аудита
     аксиом (`scripts/check_axioms.py`) и объяснение границы доверия.
 - **Центр обновлений**: при запуске Studio автоматически проверяет
@@ -70,8 +80,10 @@ Cytoscape, с реальным разбором `.rea`, графом модел�
   циклов, флаг достижения `cap` и выбор сценария. При выборе состояния
   подсвечивается кратчайший путь от `initial` с последовательностью реакций;
   для цикла движок возвращает явный `StateCycle { nodes, edges }`, который можно
-  показать/подсветить на графе. Все 42 модели проекта проверяются
-  Rust-интеграционным тестом.
+  показать/подсветить на графе. **Зум**: вертикальная панель `+ / % / − / fit /
+  focus`, сброс к 100% кликом по проценту, колесо 0.32, пределы 0.08–4×,
+  двойной клик по фону — fit, по состоянию — центрировать и приблизить. Все 42
+  модели проекта проверяются Rust-интеграционным тестом.
 - **`rea-lsp`**: минимальный LSP-сервер на Rust (`tower-lsp`) с диагностикой,
   hover-сводками и full-sync; общий язык для Studio и будущего VS Code extension.
 - **`rea-lean-bridge`**: мост к Lean/lake и Python-эталону с фиксацией времени,
@@ -166,12 +178,14 @@ cargo run -p rea-lsp          # LSP-сервер (stdio)
 Проверенный результат на этой машине:
 
 - `pnpm build` — успешно, `dist/` собирается;
-- `cargo test --workspace` - 34 теста Rust (engine unit + 42-модельный integration,
+- `cargo test --workspace` - 36 тестов Rust (engine unit + 42-модельный integration,
   Gillespie + ODE RK4 + ансамбль, bridge, LSP, updater, включая UAC-запуск через
   `ShellExecuteExW`/`runas` и квотирование Windows-аргументов, Tauri-команды,
-  реальный Lean build, `certify_model`, `explore_state_space`, `simulate_trace`,
-  `simulate_ensemble`, `simulate_ode` и шаблоны новых моделей; 1 сетевой тест
-  ignored);
+  реальный Lean build, `certify_model`, `check_certificate_json`, `export_artifact`,
+  `explore_state_space`, `simulate_trace`, `simulate_ensemble`, `simulate_ode` и
+  шаблоны новых моделей; 1 сетевой тест ignored);
+- UI-аудит: RU/EN-скриншоты всех панелей, Proof Inspector (4 вкладки), Help,
+  Update Center, модалки новой модели на 1500×900 и 1100×700 (headless Chrome);
 - `pnpm tauri build --debug --no-bundle` — собран `D:\rea-target\debug\studio.exe`;
 - приложение запускается и остаётся работать (проверено запуском на 6 секунд);
 - `rea-updater` живой тест GitHub Releases API - `latest_version=0.8.0`,
@@ -179,16 +193,16 @@ cargo run -p rea-lsp          # LSP-сервер (stdio)
 - `cargo test --workspace` покрывает engine, bridge, LSP, updater и Tauri-команды
   (включая `verify_model("examples/switch.rea")` и `run_simulation_preview`).
 
-## Релиз 0.15.0
+## Релиз 0.16.0
 
 Актуальный упакованный релиз опубликован на GitHub:
-**https://github.com/DaHataaa/rea-lab/releases/tag/v0.15.0**
+**https://github.com/DaHataaa/rea-lab/releases/tag/v0.16.0**
 
 Артефакты Windows x64:
 
-- `ReaStudio_0.15.0_x64_en-US.msi` — MSI-установщик (system-wide);
-- `ReaStudio_0.15.0_x64-setup.exe` — NSIS `perMachine` (установка в `Program Files`, требует UAC/администратора; используется для обновления в один клик);
-- `ReaStudio_0.15.0_windows_x64_portable.zip` — portable `ReaStudio.exe` + README.
+- `ReaStudio_0.16.0_x64_en-US.msi` — MSI-установщик (system-wide);
+- `ReaStudio_0.16.0_x64-setup.exe` — NSIS `perMachine` (установка в `Program Files`, требует UAC/администратора; используется для обновления в один клик);
+- `ReaStudio_0.16.0_windows_x64_portable.zip` — portable `ReaStudio.exe` + README.
 
 > Установщики `perMachine` ставят приложение в `Program Files`; при установке и
 > одно-кликовом обновлении Windows запросит права администратора (UAC).
@@ -209,5 +223,5 @@ cargo run -p rea-lsp          # LSP-сервер (stdio)
 3. **State Space и Time Lab**: SCC-разбиение и метрики графа, CTMC-траектории,
    heatmap sweep’ов и сохранение экспериментов/прогонов.
 4. **Proof Inspector++**: разбор вывода Lean по утверждениям, кэш и очередь
-   верификации, просмотр сертификатов/аксиом/TCB.
-5. **Synthesis / sweep lab** и ноутбуки; затем упаковка MSI/NSIS.
+   верификации, импорт сертификатов из файла, история проверок.
+5. **Synthesis / sweep lab** и ноутбуки; подключение `rea-lsp` к редактору.

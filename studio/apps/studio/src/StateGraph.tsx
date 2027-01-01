@@ -1,7 +1,11 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import cytoscape from "cytoscape";
-import { Maximize2, Minus, Plus } from "lucide-react";
+import { Focus, Maximize2, Minus, Plus } from "lucide-react";
 import type { StateSpaceResult } from "@rea/protocol";
+import { useI18n } from "./i18n";
+
+const MIN_ZOOM = 0.08;
+const MAX_ZOOM = 4;
 
 interface StateGraphProps {
   space: StateSpaceResult;
@@ -114,6 +118,8 @@ export function StateGraph({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const cyRef = useRef<cytoscape.Core | null>(null);
   const onSelectRef = useRef(onSelect);
+  const [zoom, setZoom] = useState(1);
+  const { t } = useI18n();
   onSelectRef.current = onSelect;
 
   useEffect(() => {
@@ -157,13 +163,12 @@ export function StateGraph({
         nodeRepulsion: () => 4200,
         gravity: 70,
       },
-      wheelSensitivity: 0.2,
-    });
-    cy.on("tap", "node", (evt) => {
-      const id = evt.target.id();
-      onSelectRef.current(Number(id.slice(1)));
+      minZoom: MIN_ZOOM,
+      maxZoom: MAX_ZOOM,
+      wheelSensitivity: 0.32,
     });
     cyRef.current = cy;
+
     // Keep the Cytoscape canvas in sync with resizable panels and maximise,
     // re-fitting (with a zoom cap for tiny graphs) so nothing gets clipped.
     const fitCapped = () => {
@@ -173,7 +178,26 @@ export function StateGraph({
         cy.center();
       }
     };
+
+    cy.on("zoom", () => setZoom(cy.zoom()));
+    cy.on("tap", "node", (evt) => {
+      const id = evt.target.id();
+      onSelectRef.current(Number(id.slice(1)));
+    });
+    // Double-click background = fit; double-click a state = centre & zoom to it.
+    cy.on("dbltap", (evt) => {
+      if (evt.target === cy) {
+        fitCapped();
+        return;
+      }
+      const target = evt.target;
+      const level = Math.min(MAX_ZOOM, Math.max(cy.zoom(), 1.35));
+      cy.zoom(level);
+      cy.center(target);
+    });
+
     fitCapped();
+    setZoom(cy.zoom());
     const observer = new ResizeObserver(() => {
       cy.resize();
       fitCapped();
@@ -210,14 +234,25 @@ export function StateGraph({
     }
   }, [highlightNodes, highlightEdges, space]);
 
-  const zoomBy = (factor: number) => {
+  const zoomTo = (level: number) => {
     const cy = cyRef.current;
     const container = containerRef.current;
     if (!cy || !container) return;
     const rect = container.getBoundingClientRect();
-    const level = Math.min(4, Math.max(0.1, cy.zoom() * factor));
-    cy.zoom({ level, renderedPosition: { x: rect.width / 2, y: rect.height / 2 } });
+    const clamped = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, level));
+    cy.zoom({
+      level: clamped,
+      renderedPosition: { x: rect.width / 2, y: rect.height / 2 },
+    });
   };
+
+  const zoomBy = (factor: number) => {
+    const cy = cyRef.current;
+    if (!cy) return;
+    zoomTo(cy.zoom() * factor);
+  };
+
+  const resetZoom = () => zoomTo(1);
 
   const fitGraph = () => {
     const cy = cyRef.current;
@@ -229,34 +264,68 @@ export function StateGraph({
     }
   };
 
+  const focusSelected = () => {
+    const cy = cyRef.current;
+    if (!cy || selected === null) return;
+    const node = cy.getElementById(`n${selected}`);
+    if (!node.length) return;
+    if (cy.zoom() < 1.35) cy.zoom(1.35);
+    cy.center(node);
+  };
+
   return (
     <div className="state-graph-wrap">
       <div ref={containerRef} className="state-graph-canvas" />
       {space.states.length > 0 && (
-        <div className="graph-controls" role="group" aria-label="Масштаб графа состояний">
+        <div
+          className="graph-controls state-zoom-panel"
+          role="group"
+          aria-label={t("Масштаб графа состояний")}
+          title={t(
+            "Колесо мыши — масштаб, перетаскивание — панорама, двойной клик по фону — вписать",
+          )}
+        >
           <button
             type="button"
             className="graph-ctl"
-            onClick={() => zoomBy(1.25)}
-            title="Приблизить"
+            onClick={() => zoomBy(1.2)}
+            title={t("Приблизить")}
           >
-            <Plus size={13} />
+            <Plus size={14} />
+          </button>
+          <button
+            type="button"
+            className="graph-ctl zoom-readout"
+            onClick={resetZoom}
+            title={t("Сбросить масштаб (100%)")}
+          >
+            {Math.round(zoom * 100)}%
           </button>
           <button
             type="button"
             className="graph-ctl"
-            onClick={() => zoomBy(0.8)}
-            title="Отдалить"
+            onClick={() => zoomBy(1 / 1.2)}
+            title={t("Отдалить")}
           >
-            <Minus size={13} />
+            <Minus size={14} />
           </button>
+          <span className="zoom-sep" />
           <button
             type="button"
             className="graph-ctl"
             onClick={fitGraph}
-            title="Вписать граф в панель"
+            title={t("Вписать граф в панель")}
           >
-            <Maximize2 size={12} />
+            <Maximize2 size={13} />
+          </button>
+          <button
+            type="button"
+            className="graph-ctl"
+            onClick={focusSelected}
+            disabled={selected === null}
+            title={t("Центрировать выбранное состояние")}
+          >
+            <Focus size={13} />
           </button>
         </div>
       )}
