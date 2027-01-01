@@ -1,7 +1,14 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type MutableRefObject } from "react";
 import type { EChartsCoreOption } from "echarts/core";
 import type { OdeResult, SimulationResult } from "@rea/protocol";
-import echarts, { CHART_PALETTE } from "./echarts";
+import echarts, {
+  CHART_PALETTE,
+  chartZoomPercent,
+  insideZoomConfig,
+  makeChartController,
+  resetChartZoom,
+  type ChartController,
+} from "./echarts";
 import { useI18n } from "./i18n";
 
 interface PhasePortraitProps {
@@ -10,6 +17,8 @@ interface PhasePortraitProps {
   showOde: boolean;
   xIndex: number;
   yIndex: number;
+  controllerRef: MutableRefObject<ChartController | null>;
+  onZoomChange: (percent: number) => void;
 }
 
 /** Species-vs-species phase portrait of the Gillespie path with ODE overlay. */
@@ -19,8 +28,12 @@ export function PhasePortrait({
   showOde,
   xIndex,
   yIndex,
+  controllerRef,
+  onZoomChange,
 }: PhasePortraitProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const zoomCallbackRef = useRef(onZoomChange);
+  zoomCallbackRef.current = onZoomChange;
   const { lang } = useI18n();
 
   useEffect(() => {
@@ -104,6 +117,8 @@ export function PhasePortrait({
       },
       legend: {
         top: 0,
+        left: 62,
+        right: 64,
         type: "scroll",
         textStyle: { color: "#9fb5cc", fontSize: 10 },
         inactiveColor: "#4b5f74",
@@ -112,6 +127,9 @@ export function PhasePortrait({
         pageIconInactiveColor: "#39495a",
       },
       grid: { left: 50, right: 20, top: 38, bottom: 40 },
+      // One inside zoom drives both axes: wheel/buttons zoom the phase plane,
+      // dragging pans it.  The reset button restores the full initial view.
+      dataZoom: [insideZoomConfig({ yAxisIndex: 0 })],
       xAxis: {
         type: "value",
         name: xName,
@@ -137,6 +155,14 @@ export function PhasePortrait({
       series,
     };
     chart.setOption(option as EChartsCoreOption);
+    controllerRef.current = makeChartController(chart, 1.35, (percent) =>
+      zoomCallbackRef.current(percent),
+    );
+    const handleZoom = () => zoomCallbackRef.current(chartZoomPercent(chart));
+    const handleReset = () => resetChartZoom(chart);
+    chart.on("dataZoom", handleZoom);
+    chart.on("dblclick", handleReset);
+    zoomCallbackRef.current(chartZoomPercent(chart));
     const resize = () => chart.resize();
     const observer = new ResizeObserver(resize);
     observer.observe(container);
@@ -144,9 +170,12 @@ export function PhasePortrait({
     return () => {
       observer.disconnect();
       window.removeEventListener("resize", resize);
+      chart.off("dataZoom", handleZoom);
+      chart.off("dblclick", handleReset);
+      controllerRef.current = null;
       chart.dispose();
     };
-  }, [simulation, ode, showOde, xIndex, yIndex, lang]);
+  }, [simulation, ode, showOde, xIndex, yIndex, lang, controllerRef]);
 
   return <div ref={containerRef} className="sim-chart" />;
 }

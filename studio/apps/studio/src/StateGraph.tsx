@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import cytoscape from "cytoscape";
-import { Focus, Maximize2, Minus, Plus } from "lucide-react";
 import type { StateSpaceResult } from "@rea/protocol";
 import { useI18n } from "./i18n";
+import { ZoomPanel } from "./ZoomPanel";
 
 const MIN_ZOOM = 0.08;
 const MAX_ZOOM = 4;
@@ -277,57 +277,19 @@ export function StateGraph({
     <div className="state-graph-wrap">
       <div ref={containerRef} className="state-graph-canvas" />
       {space.states.length > 0 && (
-        <div
-          className="graph-controls state-zoom-panel"
-          role="group"
-          aria-label={t("Масштаб графа состояний")}
-          title={t(
+        <ZoomPanel
+          zoomPercent={zoom * 100}
+          onZoomIn={() => zoomBy(1.2)}
+          onZoomOut={() => zoomBy(1 / 1.2)}
+          onReset={resetZoom}
+          onFit={fitGraph}
+          onFocus={focusSelected}
+          focusDisabled={selected === null}
+          ariaLabel={t("Масштаб графа состояний")}
+          hint={t(
             "Колесо мыши — масштаб, перетаскивание — панорама, двойной клик по фону — вписать",
           )}
-        >
-          <button
-            type="button"
-            className="graph-ctl"
-            onClick={() => zoomBy(1.2)}
-            title={t("Приблизить")}
-          >
-            <Plus size={14} />
-          </button>
-          <button
-            type="button"
-            className="graph-ctl zoom-readout"
-            onClick={resetZoom}
-            title={t("Сбросить масштаб (100%)")}
-          >
-            {Math.round(zoom * 100)}%
-          </button>
-          <button
-            type="button"
-            className="graph-ctl"
-            onClick={() => zoomBy(1 / 1.2)}
-            title={t("Отдалить")}
-          >
-            <Minus size={14} />
-          </button>
-          <span className="zoom-sep" />
-          <button
-            type="button"
-            className="graph-ctl"
-            onClick={fitGraph}
-            title={t("Вписать граф в панель")}
-          >
-            <Maximize2 size={13} />
-          </button>
-          <button
-            type="button"
-            className="graph-ctl"
-            onClick={focusSelected}
-            disabled={selected === null}
-            title={t("Центрировать выбранное состояние")}
-          >
-            <Focus size={13} />
-          </button>
-        </div>
+        />
       )}
     </div>
   );

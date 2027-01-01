@@ -1,8 +1,11 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import cytoscape from "cytoscape";
-import { Maximize2, Minus, Plus } from "lucide-react";
 import type { ParseResult } from "@rea/protocol";
 import { useI18n } from "./i18n";
+import { ZoomPanel } from "./ZoomPanel";
+
+const MIN_ZOOM = 0.08;
+const MAX_ZOOM = 4;
 
 interface ModelGraphProps {
   analysis: ParseResult | null;
@@ -85,6 +88,7 @@ const graphStyle: cytoscape.StylesheetJson = [
 export function ModelGraph({ analysis }: ModelGraphProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const cyRef = useRef<cytoscape.Core | null>(null);
+  const [zoom, setZoom] = useState(1);
   const { t } = useI18n();
 
   useEffect(() => {
@@ -139,10 +143,11 @@ export function ModelGraph({ analysis }: ModelGraphProps) {
         gravity: 60,
       },
       wheelSensitivity: 0.32,
-      minZoom: 0.08,
-      maxZoom: 4,
+      minZoom: MIN_ZOOM,
+      maxZoom: MAX_ZOOM,
     });
     cyRef.current = cy;
+    cy.on("zoom", () => setZoom(cy.zoom()));
     // Small graphs would otherwise be zoomed to 300%+ when the panel is
     // expanded; cap the automatic fit so nodes keep a comfortable size.
     const fitCapped = () => {
@@ -153,6 +158,7 @@ export function ModelGraph({ analysis }: ModelGraphProps) {
       }
     };
     fitCapped();
+    setZoom(cy.zoom());
     cy.on("dbltap", (evt) => {
       if (evt.target === cy) fitCapped();
     });
@@ -170,14 +176,25 @@ export function ModelGraph({ analysis }: ModelGraphProps) {
     };
   }, [analysis]);
 
-  const zoomBy = (factor: number) => {
+  const zoomTo = (level: number) => {
     const cy = cyRef.current;
     const container = containerRef.current;
     if (!cy || !container) return;
     const rect = container.getBoundingClientRect();
-    const level = Math.min(3.5, Math.max(0.12, cy.zoom() * factor));
-    cy.zoom({ level, renderedPosition: { x: rect.width / 2, y: rect.height / 2 } });
+    const clamped = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, level));
+    cy.zoom({
+      level: clamped,
+      renderedPosition: { x: rect.width / 2, y: rect.height / 2 },
+    });
   };
+
+  const zoomBy = (factor: number) => {
+    const cy = cyRef.current;
+    if (!cy) return;
+    zoomTo(cy.zoom() * factor);
+  };
+
+  const resetZoom = () => zoomTo(1);
 
   const fitGraph = () => {
     const cy = cyRef.current;
@@ -199,39 +216,17 @@ export function ModelGraph({ analysis }: ModelGraphProps) {
         </div>
       )}
       {!empty && (
-        <div
-          className="graph-controls"
-          role="group"
-          aria-label={t("Масштаб графа модели")}
-          title={t(
+        <ZoomPanel
+          zoomPercent={zoom * 100}
+          onZoomIn={() => zoomBy(1.2)}
+          onZoomOut={() => zoomBy(1 / 1.2)}
+          onReset={resetZoom}
+          onFit={fitGraph}
+          ariaLabel={t("Масштаб графа модели")}
+          hint={t(
             "Колесо мыши — масштаб, перетаскивание — панорама, двойной клик по фону — вписать",
           )}
-        >
-          <button
-            type="button"
-            className="graph-ctl"
-            onClick={() => zoomBy(1.2)}
-            title={t("Приблизить")}
-          >
-            <Plus size={13} />
-          </button>
-          <button
-            type="button"
-            className="graph-ctl"
-            onClick={() => zoomBy(1 / 1.2)}
-            title={t("Отдалить")}
-          >
-            <Minus size={13} />
-          </button>
-          <button
-            type="button"
-            className="graph-ctl"
-            onClick={fitGraph}
-            title={t("Вписать граф в панель")}
-          >
-            <Maximize2 size={12} />
-          </button>
-        </div>
+        />
       )}
       {!empty && (
         <div className="graph-legend">

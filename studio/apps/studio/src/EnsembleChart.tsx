@@ -1,13 +1,23 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type MutableRefObject } from "react";
 import type { EChartsCoreOption } from "echarts/core";
 import type { EnsemblePoint, EnsembleResult } from "@rea/protocol";
-import echarts, { CHART_PALETTE, speciesColor } from "./echarts";
+import echarts, {
+  CHART_PALETTE,
+  chartZoomPercent,
+  insideZoomConfig,
+  makeChartController,
+  resetChartZoom,
+  speciesColor,
+  type ChartController,
+} from "./echarts";
 import { useI18n } from "./i18n";
 
 interface EnsembleChartProps {
   ensemble: EnsembleResult;
   /** Species index whose p10–p90 band is highlighted. */
   focus: number;
+  controllerRef: MutableRefObject<ChartController | null>;
+  onZoomChange: (percent: number) => void;
 }
 
 function nearestPoint(ensemble: EnsembleResult, time: number): EnsemblePoint {
@@ -18,8 +28,15 @@ function nearestPoint(ensemble: EnsembleResult, time: number): EnsemblePoint {
 }
 
 /** Ensemble mean trajectories with a p10–p90 band for the focused species. */
-export function EnsembleChart({ ensemble, focus }: EnsembleChartProps) {
+export function EnsembleChart({
+  ensemble,
+  focus,
+  controllerRef,
+  onZoomChange,
+}: EnsembleChartProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const zoomCallbackRef = useRef(onZoomChange);
+  zoomCallbackRef.current = onZoomChange;
   const { lang } = useI18n();
   const focusIndex = Math.min(Math.max(0, focus), Math.max(0, ensemble.species.length - 1));
 
@@ -112,6 +129,8 @@ export function EnsembleChart({ ensemble, focus }: EnsembleChartProps) {
       },
       legend: {
         top: 0,
+        left: 62,
+        right: 64,
         type: "scroll",
         data: ensemble.species,
         textStyle: { color: "#9fb5cc", fontSize: 10 },
@@ -139,10 +158,18 @@ export function EnsembleChart({ ensemble, focus }: EnsembleChartProps) {
         axisLabel: { color: "#7c91a8", fontSize: 9 },
         splitLine: { lineStyle: { color: "#152231" } },
       },
-      dataZoom: [{ type: "inside", xAxisIndex: 0, filterMode: "none" }],
+      dataZoom: [insideZoomConfig()],
       series,
     };
     chart.setOption(option as EChartsCoreOption);
+    controllerRef.current = makeChartController(chart, 1.35, (percent) =>
+      zoomCallbackRef.current(percent),
+    );
+    const handleZoom = () => zoomCallbackRef.current(chartZoomPercent(chart));
+    const handleReset = () => resetChartZoom(chart);
+    chart.on("dataZoom", handleZoom);
+    chart.on("dblclick", handleReset);
+    zoomCallbackRef.current(chartZoomPercent(chart));
     const resize = () => chart.resize();
     const observer = new ResizeObserver(resize);
     observer.observe(container);
@@ -150,9 +177,12 @@ export function EnsembleChart({ ensemble, focus }: EnsembleChartProps) {
     return () => {
       observer.disconnect();
       window.removeEventListener("resize", resize);
+      chart.off("dataZoom", handleZoom);
+      chart.off("dblclick", handleReset);
+      controllerRef.current = null;
       chart.dispose();
     };
-  }, [ensemble, focusIndex, lang]);
+  }, [ensemble, focusIndex, lang, controllerRef]);
 
   return <div ref={containerRef} className="sim-chart" />;
 }

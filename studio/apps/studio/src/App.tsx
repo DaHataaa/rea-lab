@@ -65,7 +65,9 @@ import { PhasePortrait } from "./PhasePortrait";
 import { ResizeHandle } from "./ResizeHandle";
 import { SimulationChart } from "./SimulationChart";
 import { StateGraph } from "./StateGraph";
+import { ZoomPanel } from "./ZoomPanel";
 import { speciesColor } from "./echarts";
+import type { ChartController } from "./echarts";
 import {
   registerReaIntelligence,
   registerReaLanguage,
@@ -196,6 +198,7 @@ function App() {
   const [ensemble, setEnsemble] = useState<EnsembleResult | null>(null);
   const [ensembleFocus, setEnsembleFocus] = useState(0);
   const [timeView, setTimeView] = useState<TimeView>("trajectories");
+  const [chartZoom, setChartZoom] = useState(100);
   const [phaseX, setPhaseX] = useState(0);
   const [phaseY, setPhaseY] = useState(1);
   const [showOde, setShowOde] = useState(true);
@@ -265,6 +268,7 @@ function App() {
   const analysisRef = useRef<ParseResult | null>(null);
   const langRef = useRef(lang);
   const certCheckResultRef = useRef<HTMLDivElement | null>(null);
+  const chartControllerRef = useRef<ChartController | null>(null);
   const handleSaveRef = useRef<() => void>(() => {});
   analysisRef.current = analysis;
   langRef.current = lang;
@@ -303,6 +307,10 @@ function App() {
     if (!certCheckResult) return;
     certCheckResultRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [certCheckResult]);
+
+  useEffect(() => {
+    setChartZoom(100);
+  }, [timeView, simulation, ensemble]);
 
   useEffect(() => {
     void checkUpdates(true);
@@ -907,6 +915,12 @@ function App() {
     1,
     ...(ensemble?.summaries ?? []).map((s) => s.finalMax),
   );
+  const hasTimeChart =
+    timeView === "ensemble"
+      ? ensemble !== null
+      : timeView === "phase"
+        ? simulation !== null && timeSpecies.length >= 2
+        : simulation !== null;
   const handlePhaseChange = (axis: "x" | "y", value: number) => {
     const otherIndex = timeSpecies.findIndex((_, idx) => idx !== value);
     if (axis === "x") {
@@ -2223,7 +2237,12 @@ function App() {
                     <div className="time-chart-card">
                       {timeView === "ensemble" ? (
                         ensemble ? (
-                          <EnsembleChart ensemble={ensemble} focus={safeEnsembleFocus} />
+                          <EnsembleChart
+                            ensemble={ensemble}
+                            focus={safeEnsembleFocus}
+                            controllerRef={chartControllerRef}
+                            onZoomChange={setChartZoom}
+                          />
                         ) : (
                           <div className="time-chart-empty">
                             <Layers size={22} />
@@ -2244,6 +2263,8 @@ function App() {
                             showOde={showOde}
                             xIndex={safePhaseX}
                             yIndex={safePhaseY}
+                            controllerRef={chartControllerRef}
+                            onZoomChange={setChartZoom}
                           />
                         ) : (
                           <div className="time-chart-empty">
@@ -2262,6 +2283,8 @@ function App() {
                           simulation={simulation}
                           ode={ode}
                           showOde={showOde}
+                          controllerRef={chartControllerRef}
+                          onZoomChange={setChartZoom}
                         />
                       ) : (
                         <div className="time-chart-empty">
@@ -2273,6 +2296,20 @@ function App() {
                             <code>rate = r</code> {t("реакций.")}
                           </p>
                         </div>
+                      )}
+                      {hasTimeChart && (
+                        <ZoomPanel
+                          zoomPercent={chartZoom}
+                          onZoomIn={() => chartControllerRef.current?.zoomIn()}
+                          onZoomOut={() => chartControllerRef.current?.zoomOut()}
+                          onReset={() => chartControllerRef.current?.resetZoom()}
+                          onFit={() => chartControllerRef.current?.resetZoom()}
+                          ariaLabel={t("Масштаб графика")}
+                          hint={t(
+                            "Колесо мыши — масштаб, перетаскивание — панорама, клик по проценту — сбросить",
+                          )}
+                          fitTitle={t("Сбросить масштаб графика")}
+                        />
                       )}
                     </div>
 

@@ -853,8 +853,8 @@ JupyterLab удобен для ноутбуков, но не является ID
 - **Monaco Editor** с подсветкой Rea, комментариями и Unicode-алиасами;
 - **Rust `rea-engine`**: парсер/саммари модели (network, species, init, reactions,
   candidates, claims, diagnostics);
-- **Model Graph** — интерактивный species–reaction гиперграф с zoom/fit и
-  авто-пересчётом при изменении размеров панели;
+- **Model Graph** — интерактивный species–reaction гиперграф с единой панелью
+  зума `+ / % / − / fit`, авто-пересчётом и fit по double-click;
 - **Inspector** — виды, реакции, условия, ставки, утверждения, диагностика
   (кликабельная, с переходом к строке);
 - **Rea Reference & Help** (`F1` / `?` / кнопка Help) — поисковая справка по
@@ -874,7 +874,9 @@ JupyterLab удобен для ноутбуков, но не является ID
   `/P /UPDATE /R`, либо passive MSI) и ручное скачивание в `Downloads`;
   **Time Lab 4.0** — три режима на ECharts: траектории Гиллеспи + ODE RK4,
   ансамбль до 200 прогонов со средними и полосой p10–p90, фазовый портрет двух
-  видов; resizable-панель событий/скоростей/статистики;
+  видов; панель зума `+ / % / − / fit` (колесо, панорама перетаскиванием, сброс
+  по проценту/двойному клику; фазовый портрет — по обеим осям);
+  resizable-панель событий/скоростей/статистики;
 - **Новая модель из шаблона** (`+` / `Ctrl+N`) с созданием в `solutions/` и
   мгновенным открытием;
 - **State Space Explorer**: Rust-парсер полной модели и BFS достижимых
@@ -894,7 +896,7 @@ JupyterLab удобен для ноутбуков, но не является ID
 
 Подробности запуска, установленного окружения и локального GNU/LLVM workaround —
 в [`studio/README.md`](studio/README.md). Актуальный упакованный релиз:
-[Rea Studio v0.16.0](https://github.com/DaHataaa/rea-lab/releases/tag/v0.16.0)
+[Rea Studio v0.17.0](https://github.com/DaHataaa/rea-lab/releases/tag/v0.17.0)
 (MSI, NSIS setup perMachine в Program Files, portable zip + встроенный центр обновлений).
 
 ---

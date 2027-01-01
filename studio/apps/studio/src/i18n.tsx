@@ -141,6 +141,10 @@ export const EN = {
   "Колесо мыши — масштаб, перетаскивание — панорама, двойной клик по фону — вписать":
     "Mouse wheel zooms, drag pans, double-click background to fit",
   "Двойной клик по состоянию — центрировать": "Double-click a state to center it",
+  "Масштаб графика": "Chart zoom",
+  "Колесо мыши — масштаб, перетаскивание — панорама, клик по проценту — сбросить":
+    "Wheel zooms, drag pans, click the percentage to reset",
+  "Сбросить масштаб графика": "Reset chart zoom",
   "Откройте Rea-модель, чтобы построить граф species–reaction":
     "Open a Rea model to build the species–reaction hypergraph",
 

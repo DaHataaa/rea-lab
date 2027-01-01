@@ -1,13 +1,23 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type MutableRefObject } from "react";
 import type { EChartsCoreOption } from "echarts/core";
 import type { OdeResult, SimulationResult } from "@rea/protocol";
-import echarts, { CHART_PALETTE, speciesColor } from "./echarts";
+import echarts, {
+  CHART_PALETTE,
+  chartZoomPercent,
+  insideZoomConfig,
+  makeChartController,
+  resetChartZoom,
+  speciesColor,
+  type ChartController,
+} from "./echarts";
 import { useI18n } from "./i18n";
 
 interface SimulationChartProps {
   simulation: SimulationResult;
   ode: OdeResult | null;
   showOde: boolean;
+  controllerRef: MutableRefObject<ChartController | null>;
+  onZoomChange: (percent: number) => void;
 }
 
 /** Interactive species-vs-time chart for Gillespie + deterministic ODE traces. */
@@ -15,8 +25,12 @@ export function SimulationChart({
   simulation,
   ode,
   showOde,
+  controllerRef,
+  onZoomChange,
 }: SimulationChartProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const zoomCallbackRef = useRef(onZoomChange);
+  zoomCallbackRef.current = onZoomChange;
   const { lang } = useI18n();
 
   useEffect(() => {
@@ -79,6 +93,8 @@ export function SimulationChart({
       },
       legend: {
         top: 0,
+        left: 62,
+        right: 64,
         type: "scroll",
         textStyle: { color: "#9fb5cc", fontSize: 10 },
         inactiveColor: "#4b5f74",
@@ -104,10 +120,18 @@ export function SimulationChart({
         axisLabel: { color: "#7c91a8", fontSize: 9 },
         splitLine: { lineStyle: { color: "#152231" } },
       },
-      dataZoom: [{ type: "inside", xAxisIndex: 0, filterMode: "none" }],
+      dataZoom: [insideZoomConfig()],
       series,
     };
     chart.setOption(option as EChartsCoreOption);
+    controllerRef.current = makeChartController(chart, 1.35, (percent) =>
+      zoomCallbackRef.current(percent),
+    );
+    const handleZoom = () => zoomCallbackRef.current(chartZoomPercent(chart));
+    const handleReset = () => resetChartZoom(chart);
+    chart.on("dataZoom", handleZoom);
+    chart.on("dblclick", handleReset);
+    zoomCallbackRef.current(chartZoomPercent(chart));
     const resize = () => chart.resize();
     const observer = new ResizeObserver(resize);
     observer.observe(container);
@@ -115,9 +139,12 @@ export function SimulationChart({
     return () => {
       observer.disconnect();
       window.removeEventListener("resize", resize);
+      chart.off("dataZoom", handleZoom);
+      chart.off("dblclick", handleReset);
+      controllerRef.current = null;
       chart.dispose();
     };
-  }, [simulation, ode, showOde, lang]);
+  }, [simulation, ode, showOde, lang, controllerRef]);
 
   return <div ref={containerRef} className="sim-chart" />;
 }
