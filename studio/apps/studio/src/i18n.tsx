@@ -317,6 +317,35 @@ export const EN = {
   "State Space": "State Space",
   "Proof Inspector": "Proof Inspector",
   "Time Lab": "Time Lab",
+
+  // ------------------------------------------------------------- file browser
+  "Не удалось сохранить текущую модель — создание отменено.":
+    "Could not save the current model — creation cancelled.",
+  "Действия с файлом": "File actions",
+  "Открыть": "Open",
+  "Дублировать в solutions": "Duplicate to solutions",
+  "Переименовать": "Rename",
+  "Удалить": "Delete",
+  "Оригинал только для чтения": "Curated original — read-only",
+  "Несохранённые изменения": "Unsaved changes",
+  "В файле {current} есть несохранённые изменения. Что сделать перед открытием {next}?":
+    "The file {current} has unsaved changes. What should be done before opening {next}?",
+  "Не сохранять": "Discard",
+  "Сохранить и открыть": "Save and open",
+  "Переименовать модель": "Rename model",
+  "Новое имя файла": "New file name",
+  "имя_модели": "model_name",
+  "Латиница/цифры/_, не начинается с цифры. Файл останется в solutions/.":
+    "Latin letters/digits/_; must not start with a digit. The file stays in solutions/.",
+  "Не удалось сохранить текущую модель — переименование отменено.":
+    "Could not save the current model — rename cancelled.",
+  "Файл переименован: {path}": "File renamed: {path}",
+  "Удалить модель?": "Delete model?",
+  "Файл {path} будет удалён безвозвратно.": "File {path} will be permanently deleted.",
+  "Файл удалён: {path}": "File deleted: {path}",
+  "Не удалось удалить: {error}": "Delete failed: {error}",
+  "Создана копия: {path}": "Copy created: {path}",
+  "Не удалось создать копию: {error}": "Duplicate failed: {error}",
 } as const;
 
 export type MessageKey = keyof typeof EN;

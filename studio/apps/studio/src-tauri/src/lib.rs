@@ -1,5 +1,5 @@
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use rea_engine::{
     EnsembleResult, OdeResult, ParseResult, SimulationResult, StateSpaceResult,
@@ -314,6 +314,110 @@ fn model_template(name: &str, template: &str) -> String {
     }
 }
 
+fn clean_relative_path(path: &str) -> Result<PathBuf, String> {
+    let p = Path::new(path);
+    if p.is_absolute() {
+        return Err("Путь должен быть относительным".to_string());
+    }
+    let mut clean = PathBuf::new();
+    for comp in p.components() {
+        match comp {
+            Component::Normal(part) => clean.push(part),
+            Component::CurDir => {}
+            _ => return Err("Недопустимый путь к файлу".to_string()),
+        }
+    }
+    if clean.as_os_str().is_empty() {
+        return Err("Пустой путь к файлу".to_string());
+    }
+    if clean.extension().and_then(|s| s.to_str()) != Some("rea") {
+        return Err("Ожидается файл .rea".to_string());
+    }
+    Ok(clean)
+}
+
+fn assert_solutions_path(clean: &Path) -> Result<(), String> {
+    match clean.components().next() {
+        Some(Component::Normal(first)) if first == "solutions" => Ok(()),
+        _ => Err("Переименовывать и удалять можно только модели в solutions/".to_string()),
+    }
+}
+
+fn slash_path(path: &Path) -> String {
+    path.to_string_lossy().replace('\\', "/")
+}
+
+/// Rename a user model inside `solutions/` (curated examples/corpus are read-only).
+#[tauri::command]
+fn rename_model(path: String, new_name: String) -> Result<String, String> {
+    let workspace = root();
+    let old_clean = clean_relative_path(&path)?;
+    assert_solutions_path(&old_clean)?;
+    let old_abs = workspace.join(&old_clean);
+    if !old_abs.is_file() {
+        return Err(format!("Файл не найден: {path}"));
+    }
+    let new_name = new_name.trim();
+    if !valid_model_name(new_name) {
+        return Err("Имя модели: латиница/цифры/_ и не может начинаться с цифры".to_string());
+    }
+    let parent = old_clean.parent().unwrap_or_else(|| Path::new("solutions"));
+    let new_clean = parent.join(format!("{new_name}.rea"));
+    if new_clean == old_clean {
+        return Ok(slash_path(&new_clean));
+    }
+    let new_abs = workspace.join(&new_clean);
+    if new_abs.exists() {
+        return Err(format!("Файл {} уже существует", slash_path(&new_clean)));
+    }
+    fs::rename(&old_abs, &new_abs)
+        .map_err(|e| format!("не удалось переименовать {}: {e}", slash_path(&old_clean)))?;
+    Ok(slash_path(&new_clean))
+}
+
+/// Delete a user model inside `solutions/`.
+#[tauri::command]
+fn delete_model(path: String) -> Result<(), String> {
+    let workspace = root();
+    let clean = clean_relative_path(&path)?;
+    assert_solutions_path(&clean)?;
+    let abs = workspace.join(&clean);
+    if !abs.is_file() {
+        return Err(format!("Файл не найден: {path}"));
+    }
+    fs::remove_file(&abs)
+        .map_err(|e| format!("не удалось удалить {}: {e}", slash_path(&clean)))
+}
+
+/// Copy any workspace model into `solutions/` under an automatically chosen
+/// unique name (`<stem>_copy.rea`, `<stem>_copy_2.rea`, …).
+#[tauri::command]
+fn duplicate_model(path: String) -> Result<String, String> {
+    let workspace = root();
+    let src_clean = clean_relative_path(&path)?;
+    let src_abs = workspace.join(&src_clean);
+    if !src_abs.is_file() {
+        return Err(format!("Файл не найден: {path}"));
+    }
+    let dir = workspace.join("solutions");
+    fs::create_dir_all(&dir).map_err(|e| format!("не удалось создать solutions: {e}"))?;
+    let stem = src_clean
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("model");
+    let base = format!("{stem}_copy");
+    let mut name = base.clone();
+    let mut counter = 2usize;
+    while dir.join(format!("{name}.rea")).exists() {
+        name = format!("{base}_{counter}");
+        counter += 1;
+    }
+    let dest = dir.join(format!("{name}.rea"));
+    fs::copy(&src_abs, &dest)
+        .map_err(|e| format!("не удалось создать копию {}: {e}", slash_path(&src_clean)))?;
+    Ok(format!("solutions/{name}.rea"))
+}
+
 #[tauri::command]
 fn create_model(name: String, template: String) -> Result<String, String> {
     let name = name.trim();
@@ -518,6 +622,33 @@ mod tests {
     }
 
     #[test]
+    fn file_browser_rename_duplicate_delete_and_guards() {
+        let pid = std::process::id();
+        let base = format!("UiFileOps{pid}");
+        let renamed = format!("UiFileOpsRen{pid}");
+        let created = create_model(base, "blank".into()).unwrap();
+        let renamed_path = rename_model(created.clone(), renamed).unwrap();
+        assert_eq!(renamed_path, format!("solutions/UiFileOpsRen{pid}.rea"));
+        assert!(root().join(&renamed_path).is_file());
+        assert!(!root().join(&created).exists());
+
+        let dup = duplicate_model("examples/switch.rea".into()).unwrap();
+        assert!(dup.starts_with("solutions/switch_copy"), "dup={dup}");
+        assert!(root().join(&dup).is_file());
+        let dup2 = duplicate_model("examples/switch.rea".into()).unwrap();
+        assert_ne!(dup, dup2);
+
+        assert!(rename_model("examples/switch.rea".into(), "Hack".into()).is_err());
+        assert!(delete_model("examples/switch.rea".into()).is_err());
+        assert!(duplicate_model("../outside.rea".into()).is_err());
+        assert!(rename_model(renamed_path.clone(), "bad name".into()).is_err());
+
+        delete_model(renamed_path).unwrap();
+        let _ = fs::remove_file(root().join(&dup));
+        let _ = fs::remove_file(root().join(&dup2));
+    }
+
+    #[test]
     fn simulation_preview_runs_gillespie() {
         let out = run_simulation_preview("examples/switch.rea".into(), 5, Some(1))
             .expect("simulation preview should work");
@@ -637,6 +768,9 @@ pub fn run() {
             install_update_now,
             quit_app,
             create_model,
+            rename_model,
+            delete_model,
+            duplicate_model,
             explore_state_space,
             simulate_trace,
             simulate_ensemble,

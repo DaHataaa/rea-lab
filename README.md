@@ -898,6 +898,9 @@ JupyterLab удобен для ноутбуков, но не является ID
 
 - **Tauri 2 + React + TypeScript + Monaco + Cytoscape** desktop-приложение;
 - **Workspace Explorer** читает реальные модели `examples/`, `corpus/`, `solutions/`;
+  меню файла (`⋯` / правый клик): открыть, дублировать в `solutions/`,
+  переименовать/удалить пользовательскую модель; `examples/` и `corpus/` — только
+  чтение; защита несохранённых изменений при переходе и создании новой модели;
 - **Monaco Editor** с подсветкой Rea, комментариями и Unicode-алиасами;
 - **Rust `rea-engine`**: парсер/саммари модели (network, species, init, reactions,
   candidates, claims, diagnostics);
@@ -953,7 +956,7 @@ JupyterLab удобен для ноутбуков, но не является ID
 
 Подробности запуска, установленного окружения и локального GNU/LLVM workaround —
 в [`studio/README.md`](studio/README.md). Актуальный упакованный релиз:
-[Rea Studio v0.19.0](https://github.com/DaHataaa/rea-lab/releases/tag/v0.19.0)
+[Rea Studio v0.20.0](https://github.com/DaHataaa/rea-lab/releases/tag/v0.20.0)
 (MSI, NSIS setup perMachine в Program Files, portable zip + встроенный центр обновлений).
 
 ---

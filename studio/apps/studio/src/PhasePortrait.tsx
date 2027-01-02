@@ -138,7 +138,7 @@ export function PhasePortrait({
         scale: true,
         nameTextStyle: { color: "#9fb5cc", fontSize: 11, fontWeight: 600 },
         axisLine: { lineStyle: { color: "#2a3d52" } },
-        axisLabel: { color: "#7c91a8", fontSize: 9 },
+        axisLabel: { color: "#7c91a8", fontSize: 10 },
         splitLine: { lineStyle: { color: "#152231" } },
       },
       yAxis: {
@@ -149,7 +149,7 @@ export function PhasePortrait({
         scale: true,
         nameTextStyle: { color: "#9fb5cc", fontSize: 11, fontWeight: 600 },
         axisLine: { lineStyle: { color: "#2a3d52" } },
-        axisLabel: { color: "#7c91a8", fontSize: 9 },
+        axisLabel: { color: "#7c91a8", fontSize: 10 },
         splitLine: { lineStyle: { color: "#152231" } },
       },
       series,

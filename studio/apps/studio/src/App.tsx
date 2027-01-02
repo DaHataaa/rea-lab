@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+} from "react";
 import Editor, { type Monaco, type OnMount } from "@monaco-editor/react";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -32,7 +39,9 @@ import {
   ChevronDown,
   ChevronRight,
   Circle,
+  Copy,
   Download,
+  Ellipsis,
   ExternalLink,
   FileCheck2,
   FileCode2,
@@ -46,6 +55,7 @@ import {
   Microscope,
   Minimize2,
   Network,
+  Pencil,
   Play,
   Plus,
   RefreshCw,
@@ -55,6 +65,7 @@ import {
   ShieldCheck,
   Sparkles,
   Terminal,
+  Trash2,
   Workflow,
   X,
   XCircle,
@@ -217,6 +228,28 @@ function App() {
   const [newModelTemplate, setNewModelTemplate] = useState<string>("switch");
   const [newModelError, setNewModelError] = useState("");
   const [newModelBusy, setNewModelBusy] = useState(false);
+  const [fileMenu, setFileMenu] = useState<{
+    path: string;
+    name: string;
+    group: string;
+    x: number;
+    y: number;
+  } | null>(null);
+  const [pendingOpenPath, setPendingOpenPath] = useState<string | null>(null);
+  const [renameTarget, setRenameTarget] = useState<{
+    path: string;
+    name: string;
+    group: string;
+  } | null>(null);
+  const [renameValue, setRenameValue] = useState("");
+  const [renameError, setRenameError] = useState("");
+  const [renameBusy, setRenameBusy] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<{
+    path: string;
+    name: string;
+    group: string;
+  } | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
   const [selectedState, setSelectedState] = useState<number | null>(null);
   const [highlightCycle, setHighlightCycle] = useState(false);
   const [proofTab, setProofTab] = useState<ProofTab>("result");
@@ -505,6 +538,18 @@ function App() {
     return () => window.clearTimeout(timer);
   }, [content, selectedPath]);
 
+  const saveCurrent = useCallback(async (): Promise<boolean> => {
+    if (!selectedPath) return false;
+    try {
+      await invoke("save_model", { path: selectedPath, content });
+      setDirty(false);
+      return true;
+    } catch (error) {
+      notify(t("Не удалось сохранить: {error}", { error: String(error) }));
+      return false;
+    }
+  }, [content, notify, selectedPath, t]);
+
   const createNewModel = useCallback(async () => {
     const name = newModelName.trim();
     if (!name) {
@@ -514,6 +559,11 @@ function App() {
     setNewModelBusy(true);
     setNewModelError("");
     try {
+      // Never lose unsaved edits of the current model when opening a new one.
+      if (dirty && !(await saveCurrent())) {
+        setNewModelError(t("Не удалось сохранить текущую модель — создание отменено."));
+        return;
+      }
       const path = await invoke<string>("create_model", {
         name,
         template: newModelTemplate,
@@ -528,17 +578,176 @@ function App() {
     } finally {
       setNewModelBusy(false);
     }
-  }, [newModelName, newModelTemplate, notify, openModel, t]);
+  }, [dirty, newModelName, newModelTemplate, notify, openModel, saveCurrent, t]);
 
-  const refreshWorkspace = useCallback(async () => {
-    try {
-      const info = await invoke<WorkspaceInfo>("workspace_info");
-      setWorkspace(info);
-      notify(t("Список моделей обновлён: {count}", { count: info.models.length }));
-    } catch (error) {
-      notify(t("Не удалось обновить список: {error}", { error: String(error) }));
+  const refreshWorkspace = useCallback(
+    async (silent = false): Promise<WorkspaceInfo | null> => {
+      try {
+        const info = await invoke<WorkspaceInfo>("workspace_info");
+        setWorkspace(info);
+        if (!silent) {
+          notify(t("Список моделей обновлён: {count}", { count: info.models.length }));
+        }
+        return info;
+      } catch (error) {
+        notify(t("Не удалось обновить список: {error}", { error: String(error) }));
+        return null;
+      }
+    },
+    [notify, t],
+  );
+
+  const requestOpenModel = useCallback(
+    (path: string) => {
+      setFileMenu(null);
+      if (loadingModel || path === selectedPath) return;
+      if (dirty) {
+        setPendingOpenPath(path);
+        return;
+      }
+      void openModel(path);
+    },
+    [dirty, loadingModel, openModel, selectedPath],
+  );
+
+  const openFileMenu = useCallback(
+    (
+      event: ReactMouseEvent,
+      target: { path: string; name: string; group: string },
+    ) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const menuWidth = 232;
+      const menuHeight = target.group === "solutions" ? 226 : 140;
+      const x = Math.max(8, Math.min(event.clientX, window.innerWidth - menuWidth - 8));
+      const y = Math.max(8, Math.min(event.clientY, window.innerHeight - menuHeight - 8));
+      setFileMenu({ ...target, x, y });
+    },
+    [],
+  );
+
+  const duplicateModelAction = useCallback(
+    async (path: string) => {
+      setFileMenu(null);
+      try {
+        const created = await invoke<string>("duplicate_model", { path });
+        await refreshWorkspace(true);
+        notify(t("Создана копия: {path}", { path: created }));
+      } catch (error) {
+        notify(t("Не удалось создать копию: {error}", { error: String(error) }));
+      }
+    },
+    [notify, refreshWorkspace, t],
+  );
+
+  const beginRename = useCallback(
+    (target: { path: string; name: string; group: string }) => {
+      setFileMenu(null);
+      setRenameTarget(target);
+      setRenameValue(target.name);
+      setRenameError("");
+    },
+    [],
+  );
+
+  const submitRename = useCallback(async () => {
+    if (!renameTarget || renameBusy) return;
+    const newName = renameValue.trim();
+    if (!newName) {
+      setRenameError(t("Укажите имя модели"));
+      return;
     }
-  }, [notify, t]);
+    if (newName === renameTarget.name) {
+      setRenameTarget(null);
+      return;
+    }
+    setRenameBusy(true);
+    setRenameError("");
+    try {
+      if (selectedPath === renameTarget.path && dirty) {
+        if (!(await saveCurrent())) {
+          setRenameError(t("Не удалось сохранить текущую модель — переименование отменено."));
+          return;
+        }
+      }
+      const newPath = await invoke<string>("rename_model", {
+        path: renameTarget.path,
+        newName,
+      });
+      await refreshWorkspace(true);
+      if (selectedPath === renameTarget.path) setSelectedPath(newPath);
+      notify(t("Файл переименован: {path}", { path: newPath }));
+      setRenameTarget(null);
+    } catch (error) {
+      setRenameError(String(error));
+    } finally {
+      setRenameBusy(false);
+    }
+  }, [
+    dirty,
+    notify,
+    refreshWorkspace,
+    renameBusy,
+    renameTarget,
+    renameValue,
+    saveCurrent,
+    selectedPath,
+    t,
+  ]);
+
+  const beginDelete = useCallback(
+    (target: { path: string; name: string; group: string }) => {
+      setFileMenu(null);
+      setDeleteTarget(target);
+    },
+    [],
+  );
+
+  const confirmDelete = useCallback(async () => {
+    if (!deleteTarget || deleteBusy) return;
+    const targetPath = deleteTarget.path;
+    setDeleteBusy(true);
+    try {
+      await invoke("delete_model", { path: targetPath });
+      const info = await refreshWorkspace(true);
+      setDeleteTarget(null);
+      if (selectedPath === targetPath) {
+        setDirty(false);
+        const remaining = info?.models ?? [];
+        const next =
+          remaining.find((m) => m.path === "examples/switch.rea") ?? remaining[0];
+        if (next) {
+          await openModel(next.path);
+        } else {
+          setSelectedPath("");
+          setContent("");
+          setAnalysis(null);
+          setVerify(null);
+          setCertify(null);
+          setSimulation(null);
+          setOde(null);
+          setEnsemble(null);
+          setSpace(null);
+        }
+      }
+      notify(t("Файл удалён: {path}", { path: targetPath }));
+    } catch (error) {
+      notify(t("Не удалось удалить: {error}", { error: String(error) }));
+    } finally {
+      setDeleteBusy(false);
+    }
+  }, [deleteBusy, deleteTarget, notify, openModel, refreshWorkspace, selectedPath, t]);
+
+  const continuePendingOpen = useCallback(
+    async (save: boolean) => {
+      const path = pendingOpenPath;
+      if (!path) return;
+      if (save && !(await saveCurrent())) return;
+      setPendingOpenPath(null);
+      await openModel(path);
+    },
+    [openModel, pendingOpenPath, saveCurrent],
+  );
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -571,6 +780,10 @@ function App() {
         setHelpOpen(false);
         setUpdateOpen(false);
         setNewModelOpen(false);
+        setFileMenu(null);
+        setPendingOpenPath(null);
+        setRenameTarget(null);
+        setDeleteTarget(null);
       } else if (event.key === "?" && !typing && !event.ctrlKey && !event.metaKey && !event.altKey) {
         event.preventDefault();
         toggleHelp();
@@ -605,18 +818,6 @@ function App() {
     });
     monaco.editor.setModelMarkers(model, "rea-engine", markers);
   }, [analysis, selectedPath]);
-
-  const saveCurrent = useCallback(async (): Promise<boolean> => {
-    if (!selectedPath) return false;
-    try {
-      await invoke("save_model", { path: selectedPath, content });
-      setDirty(false);
-      return true;
-    } catch (error) {
-      notify(t("Не удалось сохранить: {error}", { error: String(error) }));
-      return false;
-    }
-  }, [content, notify, selectedPath, t]);
 
   const handleSave = useCallback(async () => {
     if (await saveCurrent()) notify(t("Сохранено"));
@@ -1201,21 +1402,37 @@ function App() {
                     <div className="group-empty">{t("нет совпадений")}</div>
                   ) : (
                     models.map((model) => (
-                      <button
+                      <div
                         key={model.path}
-                        className={`model-item ${selectedPath === model.path ? "active" : ""}`}
-                        onClick={() => void openModel(model.path)}
-                        disabled={loadingModel}
-                        title={`${model.path}\n${t("{species} видов · {reactions} реакций · {claims} утверждений", { species: model.species, reactions: model.reactions, claims: model.claims })}`}
+                        className={`model-row ${
+                          selectedPath === model.path ? "active" : ""
+                        } ${fileMenu?.path === model.path ? "menu-open" : ""}`}
+                        onContextMenu={(event) => openFileMenu(event, model)}
                       >
-                        <FileCode2 size={14} />
-                        <span className="model-item-main">
-                          <span className="model-item-name">{model.name}</span>
-                          <span className="model-meta">
-                            {model.species} sp · {model.reactions} rx · {model.claims} cl
+                        <button
+                          className={`model-item ${selectedPath === model.path ? "active" : ""}`}
+                          onClick={() => requestOpenModel(model.path)}
+                          disabled={loadingModel}
+                          title={`${model.path}\n${t("{species} видов · {reactions} реакций · {claims} утверждений", { species: model.species, reactions: model.reactions, claims: model.claims })}`}
+                        >
+                          <FileCode2 size={14} />
+                          <span className="model-item-main">
+                            <span className="model-item-name">{model.name}</span>
+                            <span className="model-meta">
+                              {model.species} sp · {model.reactions} rx · {model.claims} cl
+                            </span>
                           </span>
-                        </span>
-                      </button>
+                        </button>
+                        <button
+                          type="button"
+                          className="model-more"
+                          onClick={(event) => openFileMenu(event, model)}
+                          title={t("Действия с файлом")}
+                          aria-label={t("Действия с файлом")}
+                        >
+                          <Ellipsis size={14} />
+                        </button>
+                      </div>
                     ))
                   ))}
               </div>
@@ -2590,6 +2807,285 @@ function App() {
           </div>
         </aside>
       </div>
+
+      {fileMenu && (
+        <>
+          <div
+            className="file-menu-backdrop"
+            onClick={() => setFileMenu(null)}
+            onContextMenu={(event) => {
+              event.preventDefault();
+              setFileMenu(null);
+            }}
+          />
+          <div
+            className="file-menu"
+            style={{ left: fileMenu.x, top: fileMenu.y }}
+            role="menu"
+          >
+            <div className="file-menu-head">
+              <div className="file-menu-name">{fileMenu.name}.rea</div>
+              <div className="file-menu-path">
+                {fileMenu.group}/{fileMenu.name}.rea
+              </div>
+            </div>
+            <button
+              type="button"
+              className="file-menu-item"
+              role="menuitem"
+              onClick={() => {
+                const path = fileMenu.path;
+                setFileMenu(null);
+                requestOpenModel(path);
+              }}
+            >
+              <FileCode2 size={13} /> {t("Открыть")}
+            </button>
+            <button
+              type="button"
+              className="file-menu-item"
+              role="menuitem"
+              onClick={() => void duplicateModelAction(fileMenu.path)}
+            >
+              <Copy size={13} /> {t("Дублировать в solutions")}
+            </button>
+            {fileMenu.group === "solutions" ? (
+              <>
+                <div className="file-menu-sep" />
+                <button
+                  type="button"
+                  className="file-menu-item"
+                  role="menuitem"
+                  onClick={() => beginRename(fileMenu)}
+                >
+                  <Pencil size={13} /> {t("Переименовать")}
+                </button>
+                <button
+                  type="button"
+                  className="file-menu-item danger"
+                  role="menuitem"
+                  onClick={() => beginDelete(fileMenu)}
+                >
+                  <Trash2 size={13} /> {t("Удалить")}
+                </button>
+              </>
+            ) : (
+              <div className="file-menu-note">{t("Оригинал только для чтения")}</div>
+            )}
+          </div>
+        </>
+      )}
+
+      {pendingOpenPath && (
+        <div className="modal-overlay" onClick={() => setPendingOpenPath(null)}>
+          <div
+            className="new-model-modal file-modal"
+            role="dialog"
+            aria-modal="true"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="new-model-head">
+              <div>
+                <div className="help-title">
+                  <AlertTriangle size={17} /> {t("Несохранённые изменения")}
+                </div>
+              </div>
+              <button
+                type="button"
+                className="btn icon-btn"
+                onClick={() => setPendingOpenPath(null)}
+                title={t("Закрыть")}
+              >
+                <X size={15} />
+              </button>
+            </div>
+            <div className="new-model-body">
+              <p className="file-modal-text">
+                {t(
+                  "В файле {current} есть несохранённые изменения. Что сделать перед открытием {next}?",
+                  {
+                    current: selectedFileName,
+                    next: pendingOpenPath.split("/").pop() ?? pendingOpenPath,
+                  },
+                )}
+              </p>
+              <div className="new-model-actions">
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => setPendingOpenPath(null)}
+                >
+                  {t("Отмена")}
+                </button>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    const path = pendingOpenPath;
+                    setPendingOpenPath(null);
+                    void openModel(path);
+                  }}
+                >
+                  {t("Не сохранять")}
+                </button>
+                <button
+                  type="button"
+                  className="btn primary"
+                  onClick={() => void continuePendingOpen(true)}
+                >
+                  <Save size={14} /> {t("Сохранить и открыть")}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {renameTarget && (
+        <div
+          className="modal-overlay"
+          onClick={() => {
+            if (!renameBusy) setRenameTarget(null);
+          }}
+        >
+          <div
+            className="new-model-modal file-modal"
+            role="dialog"
+            aria-modal="true"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="new-model-head">
+              <div>
+                <div className="help-title">
+                  <Pencil size={16} /> {t("Переименовать модель")}
+                </div>
+                <div className="help-sub">
+                  {renameTarget.group}/{renameTarget.name}.rea
+                </div>
+              </div>
+              <button
+                type="button"
+                className="btn icon-btn"
+                onClick={() => !renameBusy && setRenameTarget(null)}
+                title={t("Закрыть")}
+              >
+                <X size={15} />
+              </button>
+            </div>
+            <div className="new-model-body">
+              <label className="new-model-field">
+                <span>{t("Новое имя файла")}</span>
+                <input
+                  autoFocus
+                  value={renameValue}
+                  onChange={(event) => setRenameValue(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") void submitRename();
+                  }}
+                  placeholder={t("имя_модели")}
+                />
+                <small>
+                  {t("Латиница/цифры/_, не начинается с цифры. Файл останется в solutions/.")}
+                </small>
+              </label>
+              {renameError && (
+                <div className="update-error">
+                  <AlertTriangle size={14} /> {renameError}
+                </div>
+              )}
+              <div className="new-model-actions">
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => setRenameTarget(null)}
+                  disabled={renameBusy}
+                >
+                  {t("Отмена")}
+                </button>
+                <button
+                  type="button"
+                  className="btn primary"
+                  onClick={() => void submitRename()}
+                  disabled={
+                    renameBusy ||
+                    !renameValue.trim() ||
+                    renameValue.trim() === renameTarget.name
+                  }
+                >
+                  {renameBusy ? (
+                    <Loader2 size={14} className="spin" />
+                  ) : (
+                    <Pencil size={14} />
+                  )}
+                  {t("Переименовать")}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {deleteTarget && (
+        <div
+          className="modal-overlay"
+          onClick={() => {
+            if (!deleteBusy) setDeleteTarget(null);
+          }}
+        >
+          <div
+            className="new-model-modal file-modal"
+            role="dialog"
+            aria-modal="true"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="new-model-head">
+              <div>
+                <div className="help-title">
+                  <Trash2 size={16} /> {t("Удалить модель?")}
+                </div>
+              </div>
+              <button
+                type="button"
+                className="btn icon-btn"
+                onClick={() => !deleteBusy && setDeleteTarget(null)}
+                title={t("Закрыть")}
+              >
+                <X size={15} />
+              </button>
+            </div>
+            <div className="new-model-body">
+              <p className="file-modal-text">
+                {t("Файл {path} будет удалён безвозвратно.", {
+                  path: deleteTarget.path,
+                })}
+              </p>
+              <div className="new-model-actions">
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => setDeleteTarget(null)}
+                  disabled={deleteBusy}
+                >
+                  {t("Отмена")}
+                </button>
+                <button
+                  type="button"
+                  className="btn danger"
+                  onClick={() => void confirmDelete()}
+                  disabled={deleteBusy}
+                >
+                  {deleteBusy ? (
+                    <Loader2 size={14} className="spin" />
+                  ) : (
+                    <Trash2 size={14} />
+                  )}
+                  {t("Удалить")}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {newModelOpen && (
         <div className="modal-overlay" onClick={() => setNewModelOpen(false)}>

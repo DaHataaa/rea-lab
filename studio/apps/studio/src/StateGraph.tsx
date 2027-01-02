@@ -42,12 +42,13 @@ const stateStyle: cytoscape.StylesheetJson = [
     style: {
       label: "data(label)",
       color: "#dcecff",
-      "font-size": 9,
+      "font-size": 10,
       "font-weight": 600,
+      "min-zoomed-font-size": 7,
       "text-valign": "bottom",
       "text-margin-y": 5,
-      width: 26,
-      height: 26,
+      width: 28,
+      height: 28,
       "border-width": 2,
       "border-color": "#1e3a5f",
       "text-background-color": "#0a1017",
@@ -82,8 +83,8 @@ const stateStyle: cytoscape.StylesheetJson = [
     style: {
       "border-width": 4,
       "border-color": "#ffffff",
-      width: 32,
-      height: 32,
+      width: 34,
+      height: 34,
       "z-index": 20,
     },
   },
@@ -96,7 +97,8 @@ const stateStyle: cytoscape.StylesheetJson = [
       "target-arrow-shape": "triangle",
       "curve-style": "bezier",
       label: "data(label)",
-      "font-size": 7.5,
+      "font-size": 8,
+      "min-zoomed-font-size": 5.5,
       color: "#8fa8c1",
       "text-background-color": "#0a1017",
       "text-background-opacity": 0.75,
@@ -198,6 +200,10 @@ export function StateGraph({
       if (cy.zoom() > 1.5) {
         cy.zoom(1.5);
         cy.center();
+      } else if (space.states.length <= 8 && cy.zoom() < 1) {
+        // Tiny graphs are still readable at 100%: don't let auto-fit shrink them.
+        cy.zoom(1);
+        cy.center();
       }
     };
 
@@ -297,6 +303,9 @@ export function StateGraph({
     cy.fit(undefined, 36);
     if (cy.zoom() > 1.5) {
       cy.zoom(1.5);
+      cy.center();
+    } else if (space.states.length <= 8 && cy.zoom() < 1) {
+      cy.zoom(1);
       cy.center();
     }
   };

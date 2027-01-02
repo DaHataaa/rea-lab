@@ -10,7 +10,12 @@ Cytoscape, с реальным разбором `.rea`, графом модел�
 - **Workspace Explorer** читает реальные модели из `../examples`, `../corpus`,
   `../solutions` (42 сети): поиск (`Ctrl/Cmd+P`), сворачиваемые группы со
   счётчиками, метаданные `species · reactions · claims`, кнопка обновления
-  списка, цветовые маркеры групп.
+  списка, цветовые маркеры групп. Меню файла (`⋯` при наведении/выборе или
+  правый клик): «Открыть», «Дублировать в solutions», для `solutions/` —
+  «Переименовать» и «Удалить»; `examples/` и `corpus/` защищены от изменения.
+  Несохранённые изменения не теряются: при переходе к другому файлу Studio
+  спрашивает «Сохранить и открыть / Не сохранять / Отмена», а создание новой
+  модели сначала сохраняет текущую.
 - **Resizable layout**: перетаскиваемые разделители для браузера, инспектора,
   границы редактор/визуализация, панели состояния и боковой панели Time Lab;
   размеры сохраняются в `localStorage`, двойной клик сбрасывает, кнопка maximize
@@ -38,7 +43,9 @@ Cytoscape, с реальным разбором `.rea`, графом модел�
   42 модели работают без изменений. Шаблоны новых моделей создаются уже в
   компактной записи. В Model Graph и State Space колесо мыши зумит быстро
   (`wheelSensitivity 4.5`, ≈+23% за щелчок), кнопки `+ / −` меняют масштаб на
-  30% за шаг.
+  30% за шаг. Маленькие графы состояний (≤ 8 вершин) не сжимаются авто-fit’ом
+  ниже 100%, у узлов 28 px и подписи 10 px; на сильном отдалении мелкие подписи
+  скрываются через `min-zoomed-font-size`.
 - **Rust `rea-engine`**: лёгкий парсер/модель-саммари (network, species, init,
   reactions/candidates, claims, diagnostics) — основа для LSP и визуализаций.
 - **Model Graph**: интерактивный species–reaction гиперграф на Cytoscape
@@ -199,12 +206,13 @@ cargo run -p rea-lsp          # LSP-сервер (stdio)
 Проверенный результат на этой машине:
 
 - `pnpm build` — успешно, `dist/` собирается;
-- `cargo test --workspace` - 40 тестов Rust (engine unit + 42-модельный integration,
+- `cargo test --workspace` - 41 тест Rust (engine unit + 42-модельный integration,
   парсеры Python/Rust, Gillespie + ODE RK4 + ансамбль, bridge, LSP, updater,
   включая UAC-запуск через `ShellExecuteExW`/`runas` и квотирование
   Windows-аргументов, Tauri-команды, реальный Lean build, `certify_model`,
   `check_certificate_json`, `export_artifact`, `explore_state_space`,
-  `simulate_trace`, `simulate_ensemble`, `simulate_ode` и шаблоны новых моделей;
+  `simulate_trace`, `simulate_ensemble`, `simulate_ode`, file-browser команды
+  `rename_model`/`delete_model`/`duplicate_model` и шаблоны новых моделей;
   1 сетевой тест ignored);
 - UI-аудит: RU/EN-скриншоты всех панелей, Proof Inspector (4 вкладки), Help,
   Update Center, модалки новой модели на 1500×900 и 1100×700 (headless Chrome);
@@ -215,16 +223,16 @@ cargo run -p rea-lsp          # LSP-сервер (stdio)
 - `cargo test --workspace` покрывает engine, bridge, LSP, updater и Tauri-команды
   (включая `verify_model("examples/switch.rea")` и `run_simulation_preview`).
 
-## Релиз 0.19.0
+## Релиз 0.20.0
 
 Актуальный упакованный релиз опубликован на GitHub:
-**https://github.com/DaHataaa/rea-lab/releases/tag/v0.19.0**
+**https://github.com/DaHataaa/rea-lab/releases/tag/v0.20.0**
 
 Артефакты Windows x64:
 
-- `ReaStudio_0.19.0_x64_en-US.msi` — MSI-установщик (system-wide);
-- `ReaStudio_0.19.0_x64-setup.exe` — NSIS `perMachine` (установка в `Program Files`, требует UAC/администратора; используется для обновления в один клик);
-- `ReaStudio_0.19.0_windows_x64_portable.zip` — portable `ReaStudio.exe` + README.
+- `ReaStudio_0.20.0_x64_en-US.msi` — MSI-установщик (system-wide);
+- `ReaStudio_0.20.0_x64-setup.exe` — NSIS `perMachine` (установка в `Program Files`, требует UAC/администратора; используется для обновления в один клик);
+- `ReaStudio_0.20.0_windows_x64_portable.zip` — portable `ReaStudio.exe` + README.
 
 > Установщики `perMachine` ставят приложение в `Program Files`; при установке и
 > одно-кликовом обновлении Windows запросит права администратора (UAC).
