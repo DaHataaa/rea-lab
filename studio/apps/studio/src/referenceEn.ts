@@ -13,6 +13,55 @@ export interface ReferenceOverride {
 }
 
 export const REFERENCE_EN: Record<string, ReferenceOverride> = {
+  // -------------------------------------------------------------------- guide
+  "guide-quickstart": {
+    title: "Quick start: from model to proof",
+    syntax: "Workspace → Monaco → Visualizations → Verify / Certify",
+    summary:
+      "1) Open a model in Workspace (Ctrl+P searches; + or Ctrl+N creates a new one from a template). 2) Edit in Monaco: errors are underlined and the Inspector shows species, reactions, rates and claims. 3) Bottom panel: Model Graph, State Space, Proof Inspector, Time Lab. 4) Click Verify — Lean builds the proofs; Certify exports rea-cert/1 and verifies it with the independent check-cert. 5) In Time Lab click Run for Gillespie/ODE/ensemble; in State Space click Build State Space for the BFS graph.",
+  },
+  "guide-syntax": {
+    title: "Rea syntax: complete cheat sheet",
+    syntax: "model Name { species ...; init ...; reaction; claim; }",
+    summary:
+      "A model starts with network or model Name. Then: species A, B, C; init or scenario name: A = 1 (omitted species are 0; sweep for k in a..b step s). Reactions: reaction [name] [rate = r]: 2 A + B -> C [unless ...] [when ...]; shorter: name: A -> B @ r. Claims: check <kind> [name]: ... or without check: invariant total: ..., always safe: ..., reachable other: ..., deadlock-free;. Supported: ;, optional { }, trailing \\ continuations, # // /* */ comments, Unicode arrows and && || !. States in reachable/unreachable/unique-deadlock/converge may use species assignments: A = 1, C = 1.",
+  },
+  "guide-edit": {
+    title: "Editor, diagnostics and shortcuts",
+    summary:
+      "Ctrl/Cmd+S saves the file (a yellow dot means unsaved changes). Ctrl/Cmd+P focuses model search, Ctrl/Cmd+N opens the new-model wizard, F1 or ? opens Help, Esc closes Help/Updates/modals. Parser errors are underlined in Monaco and listed in Diagnostics on the right; clicking a diagnostic jumps to the line. Completions suggest keywords, species, reactions and check snippets; hovering a check kind shows syntax and meaning.",
+  },
+  "guide-graph": {
+    title: "Model Graph and Inspector",
+    syntax: "bottom panel → Model Graph / Inspector",
+    summary:
+      "Model Graph is a species–reaction hypergraph: blue nodes are species, pink nodes are reactions, dashed yellow nodes are candidate reactions; grey edges are reactants, green edges are products. Hover a node for a highlight; the mouse wheel zooms quickly, dragging pans; buttons on the right: +, percentage (reset to 100%), −, fit; double-click the background to fit. The Inspector on the right shows species, reactions with unless/when conditions and rates, claims and diagnostics; clicking a claim opens Proof Inspector, ? opens help for that check kind.",
+  },
+  "guide-state-space": {
+    title: "State Space: reachable-state graph",
+    syntax: "bottom panel → State Space → Build State Space",
+    summary:
+      "The Rust engine runs BFS from the initial state (cap limits the number of vertices; multiple scenarios can be selected). Click a state to see concentrations and enabled reactions; for the selected state the shortest path from initial is built, and for a cycle an explicit witness cycle is available (Show/Hide). Zoom panel: +, percentage (reset to 100%), −, fit, focus selected; the wheel zooms quickly, dragging pans, double-click background fits, double-click a state centers and zooms it. Badges show states / edges / deadlocks / cycle|acyclic / cap reached.",
+  },
+  "guide-time-lab": {
+    title: "Time Lab: Gillespie, ODE, ensemble and phase portrait",
+    syntax: "bottom panel → Time Lab → Run",
+    summary:
+      "Set Steps, Seed (and Runs for the ensemble) and click Run. Trajectories: Gillespie step-lines and dashed RK4 ODE curves (ODE toggle). Ensemble: mean lines of all species, a p10–p90 band for the selected species, final mean ± σ, min–max, deadlock share. Phase portrait: two species on X/Y axes, Gillespie path, ODE curve, initial/final markers. In every mode: wheel zooms, drag pans, + / % / − / fit panel, click percentage or double-click the chart resets; the phase portrait zooms both axes. The side panel (rates/events/statistics) is resizable.",
+  },
+  "guide-proof": {
+    title: "Proofs: Verify, Certify, JSON checker and TCB",
+    syntax: "top bar Verify / Certify · Proof Inspector",
+    summary:
+      "Verify saves the model and runs the Lean build; a claim becomes verified only after the Lean kernel accepts it (failed — rejected, stale — model changed after verification). Certify exports rea-cert/1, runs the independent check-cert and opens the Certificates tab: theorem, description, payload, Lean code; Export JSON / Export Lean write files to Downloads/ReaStudio-exports. The Verify JSON tab accepts any certificate (paste or use the Certify result), strict mode forbids kernel-only claims. TCB / Trust shows the Lean version, last check results, axiom audit (sorryAx) and trust boundary.",
+  },
+  "guide-troubleshooting": {
+    title: "Common issues and fixes",
+    syntax: "diagnostic → line → fix",
+    summary:
+      "“species not declared” — add it to species before use. “reaction expects ->” — check the arrow and the name before the colon. In when only comparisons joined by commas/and are supported (no or/not or !=). “cap reached” — increase cap and rebuild State Space. “deadlock” in Time Lab means all reactions are disabled (often due to unless/when) — not a simulator error. If Lean is offline, check that lake is in PATH; Certify/check-cert and simulations still work. If an update download fails, use Download manually or retry. Double-click a splitter to reset pane sizes; the maximize button expands the visualization panel.",
+  },
+
   // ------------------------------------------------------------------- claims
   "claim-invariant": {
     syntax: "check invariant name: expression = const",
@@ -213,9 +262,9 @@ export const REFERENCE_EN: Record<string, ReferenceOverride> = {
       "You can write mathematical symbols and familiar operators: the parser normalizes them to ->, =>, <=, >=, !=, and, or, not, *. Prefix `!` never breaks `!=`.",
   },
 
-  // ------------------------------------------------------- compact Rea 2 syntax
+  // ------------------------------------------------------- compact Rea syntax
   "lang-model-block": {
-    title: "Rea 2: model, braces and ;",
+    title: "Rea syntax: model, braces and ;",
     syntax: "model Name { ... ; }",
     summary:
       "`network` can be replaced by `model`. Statements are separated by `;` or newlines; optional { } delimit the model block, and several statements may share one line.",

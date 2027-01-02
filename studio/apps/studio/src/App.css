@@ -1298,6 +1298,11 @@ button.diag-row:hover {
   background: #0d151f;
 }
 
+.help-entry.guide-entry {
+  border-color: #204356;
+  background: linear-gradient(180deg, #0e1b27, #0c141d);
+}
+
 .help-entry-head {
   display: flex;
   align-items: center;
@@ -1323,6 +1328,12 @@ button.diag-row:hover {
   border-radius: 4px;
   border: 1px solid transparent;
   flex: 0 0 auto;
+}
+
+.cat-guide {
+  color: #5eead4;
+  background: rgba(20, 184, 166, 0.12);
+  border-color: rgba(20, 184, 166, 0.32);
 }
 
 .cat-language {

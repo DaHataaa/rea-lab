@@ -10,6 +10,7 @@ import type { Lang } from "./i18n";
 import { REFERENCE_EN } from "./referenceEn";
 
 export type ReferenceCategory =
+  | "guide"
   | "language"
   | "formula"
   | "claim"
@@ -29,13 +30,97 @@ export interface ReferenceEntry {
 }
 
 export const CATEGORY_LABELS: Record<ReferenceCategory, string> = {
+  guide: "Руководство",
   language: "Язык",
   formula: "Формулы",
   claim: "Проверки",
-  workflow: "Рабочий процесс",
-  shortcut: "Горячие клавиши",
+  workflow: "Процесс",
+  shortcut: "Клавиши",
   trust: "Доверие / TCB",
 };
+
+const GUIDE_ENTRIES: ReferenceEntry[] = [
+  {
+    id: "guide-quickstart",
+    category: "guide",
+    title: "Быстрый старт: от модели до доказательства",
+    syntax: "Workspace → Monaco → Visualizations → Verify / Certify",
+    summary:
+      "1) Откройте модель в Workspace (поиск Ctrl+P; + или Ctrl+N — новая модель из шаблона). 2) Редактируйте в Monaco: ошибки подсвечиваются, инспектор справа показывает виды, реакции, ставки и утверждения. 3) Нижняя панель: Model Graph, State Space, Proof Inspector, Time Lab. 4) Нажмите Verify — Lean соберёт доказательства; Certify — экспортирует rea-cert/1 и проверит его независимым check-cert. 5) В Time Lab нажмите «Запустить», чтобы получить Gillespie/ODE/ансамбль, а в State Space — «Построить State Space» для BFS-графа.",
+    example:
+      "model Switch {\n  species A, B;\n  init A = 1;\n  toB: A -> B @ 1;\n  toA: B -> A @ 1;\n  invariant total: A + B = 1;\n  deadlock-free;\n  explore states;\n}",
+    insertText:
+      "model NewModel {\n    species A, B;\n    init A = 1;\n    toB: A -> B @ 1;\n    toA: B -> A @ 1;\n    invariant total: A + B = 1;\n    deadlock-free;\n    explore states;\n}",
+    keywords: ["start", "quickstart", "быстрый старт", "как пользоваться", "workflow", "first steps"],
+  },
+  {
+    id: "guide-syntax",
+    category: "guide",
+    title: "Синтаксис Rea: полная шпаргалка",
+    syntax: "model Имя { species ...; init ...; реакция; утверждение; }",
+    summary:
+      "Модель начинается с network или model Имя. Далее: species A, B, C; init или scenario имя: A = 1 (не указанные виды = 0; sweep for k in a..b step s). Реакции: reaction [имя] [rate = r]: 2 A + B -> C [unless ...] [when ...]; короче — имя: A -> B @ r. Утверждения: check <вид> [имя]: ... или без check: invariant total: ..., always safe: ..., reachable other: ..., deadlock-free;. Доступны ;, необязательные { }, переносы \\, комментарии # // /* */, Unicode-стрелки и && || !. Состояния в reachable/unreachable/unique-deadlock/converge можно писать по видам: A = 1, C = 1.",
+    example:
+      "model Example {\n  species A, B, C;\n  init A = 2;              // B = 0, C = 0\n  scenario high: A = 3;\n  toB: A -> B @ 0.5 unless C >= 1;\n  grow: B -> B + C @ 0.2 when A + B <= 4;\n  invariant sum: A + B = 2;\n  always c_cap: C <= 2 && !(A > 2);\n  reachable c_reached: C = 1;\n  explore states;\n}",
+    insertText:
+      "model Example {\n    species A, B, C;\n    init A = 2;\n    toB: A -> B @ 0.5;\n    grow: B -> B + C @ 0.2;\n    invariant sum: A + B = 2;\n    always c_cap: C <= 2;\n    explore states;\n}",
+    keywords: ["syntax", "синтаксис", "шпаргалка", "cheatsheet", "model", "reaction", "check", "scenario", "@", "grammar"],
+  },
+  {
+    id: "guide-edit",
+    category: "guide",
+    title: "Редактор, диагностика и горячие клавиши",
+    syntax: "Ctrl/Cmd+S · Ctrl/Cmd+P · Ctrl/Cmd+N · F1 / ? · Esc",
+    summary:
+      "Ctrl/Cmd+S сохраняет файл (жёлтая точка у файла — есть несохранённые изменения). Ctrl/Cmd+P переводит фокус в поиск моделей, Ctrl/Cmd+N открывает мастер новой модели, F1 или ? — справку, Esc закрывает справку/обновления/модалку. Ошибки парсера подсвечиваются в Monaco и в Diagnostics справа; клик по диагностике переводит редактор к строке. Автодополнение подсказывает ключевые слова, виды, реакции и шаблоны check; hover по виду check показывает синтаксис и смысл.",
+    keywords: ["editor", "редактор", "diagnostics", "диагностика", "shortcuts", "горячие клавиши", "monaco", "ошибки"],
+  },
+  {
+    id: "guide-graph",
+    category: "guide",
+    title: "Model Graph и инспектор",
+    syntax: "нижняя панель → Model Graph / Inspector",
+    summary:
+      "Model Graph — гиперграф species–reaction: голубые узлы — виды, розовые — реакции, жёлтые пунктирные — candidate-реакции; серые рёбра — реагенты, зелёные — продукты. Наведите на узел для подсветки, колесо мыши — быстрый зум, перетаскивание — панорама; кнопки справа: +, процент (сброс к 100%), −, fit; двойной клик по фону — вписать. Инспектор справа показывает виды, реакции с условиями unless/when и ставками, утверждения и диагностику; клик по утверждению открывает Proof Inspector, ? — справку по виду check.",
+    keywords: ["graph", "граф", "model graph", "inspector", "инспектор", "виды", "реакции", "зум"],
+  },
+  {
+    id: "guide-state-space",
+    category: "guide",
+    title: "State Space: граф достижимых состояний",
+    syntax: "нижняя панель → State Space → Построить State Space",
+    summary:
+      "Rust-движок выполняет BFS из начального состояния (cap ограничивает число вершин, при нескольких init доступен выбор сценария). Клик по состоянию показывает концентрации и включённые реакции; для выбранного состояния строится кратчайший путь от initial, для цикла — явный witness-цикл (кнопка «Показать/Скрыть»). Панель зума: +, процент (сброс к 100%), −, fit, focus selected; колесо мыши зумит быстро, перетаскивание — панорама, двойной клик по фону — fit, по состоянию — центрировать и приблизить. Бейджи показывают states / edges / deadlocks / cycle|acyclic / cap reached.",
+    keywords: ["state space", "состояния", "bfs", "тупик", "deadlock", "cycle", "цикл", "witness", "cap", "зум"],
+  },
+  {
+    id: "guide-time-lab",
+    category: "guide",
+    title: "Time Lab: Gillespie, ODE, ансамбль и фазовый портрет",
+    syntax: "нижняя панель → Time Lab → Запустить",
+    summary:
+      "Задайте Шагов, Seed (и число Прогонов для ансамбля) и нажмите «Запустить». Траектории: step-lines Гиллеспи и пунктирные ODE RK4 (переключатель ODE). Ансамбль: средние линии всех видов, полоса p10–p90 для выбранного вида, финальное среднее ± σ, min–max, deadlock-доля. Фазовый портрет: два вида по осям X/Y, путь Гиллеспи, ODE-кривая, маркеры начала/финала. Во всех режимах: колесо — масштаб, перетаскивание — панорама, панель + / % / − / fit, клик по проценту или двойной клик по графику — сброс; фазовый портрет зумится по обеим осям. Боковая панель (скорости/события/статистика) resizable.",
+    keywords: ["time lab", "gillespie", "ode", "rk4", "ансамбль", "ensemble", "phase", "фазовый портрет", "симуляция", "график", "зум"],
+  },
+  {
+    id: "guide-proof",
+    category: "guide",
+    title: "Доказательства: Verify, Certify, JSON-проверка и TCB",
+    syntax: "верхние кнопки Verify / Certify · Proof Inspector",
+    summary:
+      "Verify сохраняет модель и запускает Lean-сборку; статус утверждений становится verified только после ответа ядра Lean (failed — Lean отклонил, stale — модель изменена после проверки). Certify экспортирует rea-cert/1, запускает независимый check-cert и открывает вкладку «Сертификаты»: theorem, описание, payload, Lean-код; кнопки «Экспорт JSON» и «Экспорт Lean» сохраняют файлы в Downloads/ReaStudio-exports. Вкладка «Проверка JSON» принимает произвольный сертификат (вставка или результат Certify), строгий режим запрещает kernel-only. Вкладка «TCB / Доверие» показывает версию Lean, результаты проверок, аудит аксиом (sorryAx) и границы доверия.",
+    keywords: ["proof", "доказательство", "verify", "certify", "certificate", "сертификат", "check-cert", "tcb", "lean", "аксиомы", "экспорт"],
+  },
+  {
+    id: "guide-troubleshooting",
+    category: "guide",
+    title: "Частые проблемы и решения",
+    syntax: "диагностика → строка → исправление",
+    summary:
+      "«вид не объявлен» — добавьте его в species до использования. «в реакции ожидается '->'» — проверьте стрелку и имя перед двоеточием. В when поддерживаются только сравнения через and/запятые (без or/not и !=). «cap reached» — увеличьте cap и перестройте State Space. «deadlock» в Time Lab означает, что все реакции выключены (часто из-за unless/when) — это не ошибка симулятора. Если Lean offline, проверьте lake в PATH; без Lean доступны Certify/check-cert и симуляции. При ошибке скачивания обновления используйте «Скачать вручную» или повторите позже. Сбросить размеры панелей — двойной клик по разделителю; кнопка maximize разворачивает панель визуализации.",
+    keywords: ["troubleshooting", "ошибки", "проблемы", "deadlock", "cap", "lean offline", "помощь", "faq"],
+  },
+];
 
 const CLAIM_ENTRIES: Array<{
   kind: string;
@@ -346,7 +431,7 @@ const COMPACT_ENTRIES: ReferenceEntry[] = [
   {
     id: "lang-model-block",
     category: "language",
-    title: "Rea 2: model, скобки и ;",
+    title: "Синтаксис Rea: model, скобки и ;",
     syntax: "model Имя { ... ; }",
     summary:
       "`network` можно заменить на `model`. Инструкции разделяются `;` или переводом строки, необязательные { } задают блок модели; несколько инструкций можно писать в одной строке.",
@@ -354,7 +439,7 @@ const COMPACT_ENTRIES: ReferenceEntry[] = [
       "model Switch {\n  species A, B;\n  init A = 1;\n  toB: A -> B @ 0.5;\n  invariant total: A + B = 1;\n  deadlock-free;\n}",
     insertText:
       "model NewModel {\n    species A, B;\n    init A = 1;\n    toB: A -> B @ 1;\n    toA: B -> A @ 1;\n    invariant total: A + B = 1;\n    deadlock-free;\n    explore states;\n}",
-    keywords: ["model", "блок", "скобки", "semicolon", ";", "Rea 2"],
+    keywords: ["model", "блок", "скобки", "semicolon", ";", "компактный синтаксис"],
   },
   {
     id: "lang-shorthand",
@@ -534,6 +619,7 @@ export const CLAIM_SNIPPETS = CLAIM_ENTRIES.map((c) => ({
 }));
 
 export const REFERENCE_ENTRIES: ReferenceEntry[] = [
+  ...GUIDE_ENTRIES,
   ...LANGUAGE_ENTRIES,
   ...COMPACT_ENTRIES,
   ...FORMULA_ENTRIES,
@@ -551,6 +637,7 @@ export const REFERENCE_ENTRIES: ReferenceEntry[] = [
 ];
 
 const CATEGORY_LABELS_EN: Record<ReferenceCategory, string> = {
+  guide: "Guide",
   language: "Language",
   formula: "Formulas",
   claim: "Checks",

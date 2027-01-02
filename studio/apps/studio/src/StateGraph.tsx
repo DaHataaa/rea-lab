@@ -187,7 +187,7 @@ export function StateGraph({
       },
       minZoom: MIN_ZOOM,
       maxZoom: MAX_ZOOM,
-      wheelSensitivity: 0.32,
+      wheelSensitivity: 4.5,
     });
     cyRef.current = cy;
 
@@ -316,8 +316,8 @@ export function StateGraph({
       {space.states.length > 0 && (
         <ZoomPanel
           zoomPercent={zoom * 100}
-          onZoomIn={() => zoomBy(1.2)}
-          onZoomOut={() => zoomBy(1 / 1.2)}
+          onZoomIn={() => zoomBy(1.3)}
+          onZoomOut={() => zoomBy(1 / 1.3)}
           onReset={resetZoom}
           onFit={fitGraph}
           onFocus={focusSelected}

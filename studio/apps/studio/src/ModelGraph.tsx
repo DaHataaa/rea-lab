@@ -164,7 +164,7 @@ export function ModelGraph({ analysis }: ModelGraphProps) {
         nodeRepulsion: () => 5000,
         gravity: 60,
       },
-      wheelSensitivity: 0.32,
+      wheelSensitivity: 4.5,
       minZoom: MIN_ZOOM,
       maxZoom: MAX_ZOOM,
     });
@@ -258,8 +258,8 @@ export function ModelGraph({ analysis }: ModelGraphProps) {
       {!empty && (
         <ZoomPanel
           zoomPercent={zoom * 100}
-          onZoomIn={() => zoomBy(1.2)}
-          onZoomOut={() => zoomBy(1 / 1.2)}
+          onZoomIn={() => zoomBy(1.3)}
+          onZoomOut={() => zoomBy(1 / 1.3)}
           onReset={resetZoom}
           onFit={fitGraph}
           ariaLabel={t("Масштаб графа модели")}

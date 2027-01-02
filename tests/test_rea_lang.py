@@ -112,7 +112,7 @@ class ParserTests(unittest.TestCase):
         self.assertIn("незакрытый", ctx.exception.message)
 
     def test_compact_programming_syntax(self) -> None:
-        """Rea 2 ergonomics: model/braces/semicolons, shorthand reactions, @rate, top-level claims."""
+        """Compact Rea syntax: model/braces/semicolons, shorthand reactions, @rate, top-level claims."""
         net = parse_text(
             """
             // one compact block, no repeated `reaction`/`check` keywords

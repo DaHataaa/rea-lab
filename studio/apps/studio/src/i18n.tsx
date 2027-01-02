@@ -96,8 +96,8 @@ export const EN = {
 
   // ------------------------------------------------------------------ templates
   "Switch — переключатель A ↔ B": "Switch — toggle A ↔ B",
-  "Rea 2: model { }, ;, @ rate, инвариант суммы, deadlock-free, cycle, explore.":
-    "Rea 2: model { }, ;, @ rate, sum invariant, deadlock-free, cycle, explore.",
+  "Компактный синтаксис: model { }, ;, @ rate, инвариант суммы, deadlock-free, cycle, explore.":
+    "Compact syntax: model { }, ;, @ rate, sum invariant, deadlock-free, cycle, explore.",
   "Threshold — пороговый ингибитор": "Threshold — guarded inhibitor",
   "unless C >= 2, ранжирование, acyclic, converge, always.":
     "unless C >= 2, ranking, acyclic, converge, always.",
@@ -105,8 +105,8 @@ export const EN = {
   "Ветвление A -> B / A -> I, инвариант, ranking, reachable-if.":
     "Branching A -> B / A -> I, invariant, ranking, reachable-if.",
   "Blank — минимальная модель": "Blank — minimal model",
-  "Rea 2: model { }, два вида, одна реакция, explore states.":
-    "Rea 2: model { }, two species, one reaction, explore states.",
+  "Компактный синтаксис: model { }, два вида, одна реакция, explore states.":
+    "Compact syntax: model { }, two species, one reaction, explore states.",
 
   // ----------------------------------------------------------------- state space
   "Построить State Space": "Build State Space",
@@ -299,11 +299,11 @@ export const EN = {
 
   // ----------------------------------------------------------------------- help
   "Rea Reference & Help": "Rea Reference & Help",
-  "справка по языку, формулам, всем check-видам и рабочим приёмам":
-    "reference for the language, formulas, all check kinds and workflows",
+  "руководство по Studio, синтаксис Rea, формулы, все check-виды и рабочие приёмы":
+    "Studio guide, Rea syntax, formulas, all check kinds and workflows",
   "Закрыть (Esc)": "Close (Esc)",
-  "Поиск: invariant, until, fairness, guard, Unicode, check-cert…":
-    "Search: invariant, until, fairness, guard, Unicode, check-cert…",
+  "Поиск: руководство, синтаксис, State Space, invariant, check-cert…":
+    "Search: guide, syntax, State Space, invariant, check-cert…",
   "Все": "All",
   "Ничего не найдено. Попробуйте другое слово или выберите «Все».":
     "Nothing found. Try another query or select “All”.",

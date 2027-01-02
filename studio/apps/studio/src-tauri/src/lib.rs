@@ -254,7 +254,7 @@ fn valid_model_name(name: &str) -> bool {
 fn model_template(name: &str, template: &str) -> String {
     match template {
         "switch" => format!(
-            "# Модель-переключатель в компактном синтаксисе Rea 2\n\
+            "# Модель-переключатель в компактном синтаксисе Rea\n\
              # model + {{ }} + ; + сокращённые реакции и утверждения\n\
              model {name} {{\n\
                  species A, B;\n\

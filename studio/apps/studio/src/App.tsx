@@ -130,7 +130,7 @@ const NEW_MODEL_TEMPLATES = [
   {
     id: "switch",
     label: "Switch — переключатель A ↔ B",
-    description: "Rea 2: model { }, ;, @ rate, инвариант суммы, deadlock-free, cycle, explore.",
+    description: "Компактный синтаксис: model { }, ;, @ rate, инвариант суммы, deadlock-free, cycle, explore.",
   },
   {
     id: "threshold",
@@ -145,12 +145,13 @@ const NEW_MODEL_TEMPLATES = [
   {
     id: "blank",
     label: "Blank — минимальная модель",
-    description: "Rea 2: model { }, два вида, одна реакция, explore states.",
+    description: "Компактный синтаксис: model { }, два вида, одна реакция, explore states.",
   },
 ] as const;
 
 const HELP_CATEGORIES: Array<ReferenceCategory | "all"> = [
   "all",
+  "guide",
   "language",
   "formula",
   "claim",
@@ -2868,7 +2869,9 @@ function App() {
                   <HelpCircle size={17} /> {t("Rea Reference & Help")}
                 </div>
                 <div className="help-sub">
-                  {t("справка по языку, формулам, всем check-видам и рабочим приёмам")}
+                  {t(
+                    "руководство по Studio, синтаксис Rea, формулы, все check-виды и рабочие приёмы",
+                  )}
                 </div>
               </div>
               <button
@@ -2886,7 +2889,9 @@ function App() {
                 autoFocus
                 value={helpQuery}
                 onChange={(e) => setHelpQuery(e.target.value)}
-                placeholder={t("Поиск: invariant, until, fairness, guard, Unicode, check-cert…")}
+                placeholder={t(
+                  "Поиск: руководство, синтаксис, State Space, invariant, check-cert…",
+                )}
               />
               {helpQuery && (
                 <button
@@ -2921,7 +2926,10 @@ function App() {
                 </div>
               )}
               {filteredHelp.map((entry) => (
-                <article className="help-entry" key={entry.id}>
+                <article
+                  className={`help-entry ${entry.category === "guide" ? "guide-entry" : ""}`}
+                  key={entry.id}
+                >
                   <div className="help-entry-head">
                     <span className={`help-cat-tag cat-${entry.category}`}>
                       {helpCategoryLabels[entry.category]}
